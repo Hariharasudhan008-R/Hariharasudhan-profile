@@ -7,7 +7,7 @@ interface Props {
 }
 
 export function AdminLogin({ onBackToPortfolio }: Props) {
-  const { user, isAdmin, signInWithGoogle, signOut } = useAuth();
+  const { user, isAdmin, sessionLocked, signInWithGoogle, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -68,9 +68,9 @@ export function AdminLogin({ onBackToPortfolio }: Props) {
               </p>
             </div>
 
-            {err && (
+            {(err || sessionLocked) && (
               <p className="text-xs text-rose-500 p-3 rounded-lg border border-rose-500/30 bg-rose-500/5">
-                {err}
+                {err || 'Admin session automatically locked after 30 minutes of inactivity. Please sign in again.'}
               </p>
             )}
 

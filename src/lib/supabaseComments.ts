@@ -61,7 +61,7 @@ export async function submitSupabaseFeedback(payload: SubmitFeedbackPayload): Pr
       message: payload.message.trim().slice(0, 4000),
       rating: Math.min(5, Math.max(1, Math.round(payload.rating ?? 5))),
       type: payload.type,
-      app_version: 'v3.1.0',
+      app_version: 'v3.2.0',
       source_url: sourceUrl,
     }),
   });

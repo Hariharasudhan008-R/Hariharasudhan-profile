@@ -1,0 +1,6 @@
+{
+  "name": "Hariharaharasudhan",
+  "description": "Sleek dark editorial developer portfolio paired with a private, real-time Admin CMS backed by Firebase Firestore, Google Sign-In, and Gemini intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

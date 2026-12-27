@@ -1,0 +1,61 @@
+import React, { useEffect, useState } from 'react';
+import { Layers } from 'lucide-react';
+import { resolveMediaDataUrl } from '../../lib/media';
+
+interface SmartImageProps {
+  src?: string;
+  mediaId?: string;
+  alt: string;
+  className?: string;
+  fallbackTitle?: string;
+}
+
+export function SmartImage({ src, mediaId, alt, className = '', fallbackTitle }: SmartImageProps) {
+  const [resolved, setResolved] = useState<string>(src || '');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    if (mediaId) {
+      resolveMediaDataUrl(mediaId).then((url) => {
+        if (!active) return;
+        if (url) setResolved(url);
+        else if (src) setResolved(src);
+        else setResolved('');
+      });
+    } else {
+      setResolved(src || '');
+    }
+    return () => {
+      active = false;
+    };
+  }, [src, mediaId]);
+
+  if (!resolved || failed) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center bg-surface-muted text-ink-subtle border border-line/60 ${className}`}
+        role="img"
+        aria-label={alt}
+      >
+        <Layers className="h-6 w-6 opacity-50 mb-2" />
+        {fallbackTitle && (
+          <span className="text-xs font-medium text-ink-muted px-4 text-center truncate max-w-full">
+            {fallbackTitle}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={resolved}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}

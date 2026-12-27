@@ -1,0 +1,641 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return (field in data)
+        && data[field] is string
+        && data[field].size() >= minLen
+        && data[field].size() <= maxLen;
+    }
+
+    function isBoundedStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list
+        && data[field].size() <= maxItems
+        && (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isBoundedMapList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list
+        && data[field].size() <= maxItems
+        && (data[field].size() == 0 || data[field][0] is map)
+      );
+    }
+
+    function isSafeUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == ''
+          || val.matches('^https://.*')
+          || val.matches('^http://.*')
+          || val.matches('^/.*')
+          || val.matches('^#.*')
+          || val.matches('^mailto:.*')
+        );
+    }
+
+    function isOptSafeUrl(data, field, maxLen) {
+      return !(field in data) || isSafeUrl(data[field], maxLen);
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'sudhanramesh450@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (create & update)
+    // ---------------------------------------------------------
+    function isValidSystemBootstrap(d) {
+      return d.keys().hasAll(['seeded', 'seededBy', 'seededAt'])
+        && d.keys().hasOnly(['seeded', 'seededBy', 'seededAt'])
+        && d.seeded is bool
+        && isReqString(d, 'seededBy', 3, 160)
+        && d.seededAt is timestamp;
+    }
+
+    function isValidProfile(d) {
+      return d.keys().hasAll(['fullName', 'title', 'updatedAt'])
+        && d.keys().hasOnly([
+          'fullName', 'title', 'location', 'availabilityNote', 'email', 'phone',
+          'website', 'bio', 'careerObjectives', 'avatarUrl', 'avatarMediaId',
+          'yearsExperience', 'shippedProducts', 'systemsUptime', 'openSourceStars',
+          'updatedAt'
+        ])
+        && isReqString(d, 'fullName', 1, 120)
+        && isReqString(d, 'title', 1, 160)
+        && isOptString(d, 'location', 120)
+        && isOptString(d, 'availabilityNote', 160)
+        && isOptString(d, 'email', 160)
+        && isOptString(d, 'phone', 40)
+        && isOptSafeUrl(d, 'website', 300)
+        && isOptString(d, 'bio', 4000)
+        && isOptString(d, 'careerObjectives', 2000)
+        && isOptSafeUrl(d, 'avatarUrl', 500)
+        && isOptString(d, 'avatarMediaId', 128)
+        && isOptString(d, 'yearsExperience', 24)
+        && isOptString(d, 'shippedProducts', 24)
+        && isOptString(d, 'systemsUptime', 24)
+        && isOptString(d, 'openSourceStars', 24)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidHeroContent(d) {
+      return d.keys().hasAll(['heading', 'animationsEnabled', 'updatedAt'])
+        && d.keys().hasOnly([
+          'eyebrow', 'heading', 'highlightWord', 'subtitle', 'animatedRoles',
+          'shortDescription', 'portraitUrl', 'portraitMediaId',
+          'primaryCtaLabel', 'primaryCtaUrl', 'secondaryCtaLabel', 'secondaryCtaUrl',
+          'animationsEnabled', 'updatedAt'
+        ])
+        && isOptString(d, 'eyebrow', 120)
+        && isReqString(d, 'heading', 1, 180)
+        && isOptString(d, 'highlightWord', 60)
+        && isOptString(d, 'subtitle', 280)
+        && isBoundedStringList(d, 'animatedRoles', 10)
+        && isOptString(d, 'shortDescription', 1000)
+        && isOptSafeUrl(d, 'portraitUrl', 500)
+        && isOptString(d, 'portraitMediaId', 128)
+        && isOptString(d, 'primaryCtaLabel', 60)
+        && isOptSafeUrl(d, 'primaryCtaUrl', 300)
+        && isOptString(d, 'secondaryCtaLabel', 60)
+        && isOptSafeUrl(d, 'secondaryCtaUrl', 300)
+        && d.animationsEnabled is bool
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAboutContent(d) {
+      return d.keys().hasAll(['narrative', 'updatedAt'])
+        && d.keys().hasOnly(['heading', 'narrative', 'approach', 'personalInfo', 'updatedAt'])
+        && isOptString(d, 'heading', 160)
+        && isReqString(d, 'narrative', 1, 5000)
+        && isOptString(d, 'approach', 2000)
+        && isBoundedMapList(d, 'personalInfo', 12)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidEducation(d) {
+      return d.keys().hasAll(['degree', 'institution', 'order', 'updatedAt'])
+        && d.keys().hasOnly(['degree', 'institution', 'period', 'location', 'description', 'order', 'updatedAt'])
+        && isReqString(d, 'degree', 1, 180)
+        && isReqString(d, 'institution', 1, 180)
+        && isOptString(d, 'period', 60)
+        && isOptString(d, 'location', 120)
+        && isOptString(d, 'description', 1000)
+        && d.order is number
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidExperience(d) {
+      return d.keys().hasAll(['role', 'company', 'order', 'updatedAt'])
+        && d.keys().hasOnly(['role', 'company', 'period', 'location', 'highlights', 'order', 'updatedAt'])
+        && isReqString(d, 'role', 1, 160)
+        && isReqString(d, 'company', 1, 160)
+        && isOptString(d, 'period', 60)
+        && isOptString(d, 'location', 120)
+        && isBoundedStringList(d, 'highlights', 10)
+        && d.order is number
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSkill(d) {
+      return d.keys().hasAll(['name', 'category', 'order', 'enabled', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'category', 'iconKey', 'iconMediaId', 'levelNote', 'order', 'enabled', 'updatedAt'])
+        && isReqString(d, 'name', 1, 80)
+        && isReqString(d, 'category', 1, 80)
+        && isOptString(d, 'iconKey', 60)
+        && isOptString(d, 'iconMediaId', 128)
+        && isOptString(d, 'levelNote', 60)
+        && d.order is number
+        && d.enabled is bool
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidExpertise(d) {
+      return d.keys().hasAll(['title', 'description', 'order', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'description', 'iconKey', 'technologies', 'order', 'updatedAt'])
+        && isReqString(d, 'title', 1, 120)
+        && isReqString(d, 'description', 1, 1200)
+        && isOptString(d, 'iconKey', 60)
+        && isBoundedStringList(d, 'technologies', 15)
+        && d.order is number
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProject(d) {
+      return d.keys().hasAll(['title', 'slug', 'category', 'status', 'featured', 'order', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'title', 'slug', 'summary', 'description', 'category',
+          'coverUrl', 'coverMediaId', 'tags', 'githubUrl', 'liveUrl',
+          'year', 'role', 'impactMetric', 'featured', 'status', 'order',
+          'createdAt', 'updatedAt'
+        ])
+        && isReqString(d, 'title', 1, 140)
+        && isReqString(d, 'slug', 1, 140)
+        && d.slug.matches('^[a-zA-Z0-9_-]+$')
+        && isOptString(d, 'summary', 400)
+        && isOptString(d, 'description', 6000)
+        && isReqString(d, 'category', 1, 80)
+        && isOptSafeUrl(d, 'coverUrl', 500)
+        && isOptString(d, 'coverMediaId', 128)
+        && isBoundedStringList(d, 'tags', 12)
+        && isOptSafeUrl(d, 'githubUrl', 400)
+        && isOptSafeUrl(d, 'liveUrl', 400)
+        && isOptString(d, 'year', 16)
+        && isOptString(d, 'role', 100)
+        && isOptString(d, 'impactMetric', 160)
+        && d.featured is bool
+        && d.status in ['draft', 'published']
+        && d.order is number
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProjectImage(d) {
+      return d.keys().hasAll(['projectId', 'projectStatus', 'order', 'updatedAt'])
+        && d.keys().hasOnly(['projectId', 'projectStatus', 'url', 'mediaId', 'caption', 'order', 'updatedAt'])
+        && isValidId(d.projectId)
+        && d.projectStatus in ['draft', 'published']
+        && isOptSafeUrl(d, 'url', 500)
+        && isOptString(d, 'mediaId', 128)
+        && isOptString(d, 'caption', 240)
+        && d.order is number
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCertification(d) {
+      return d.keys().hasAll(['title', 'issuer', 'order', 'updatedAt'])
+        && d.keys().hasOnly([
+          'title', 'issuer', 'issueDate', 'credentialId',
+          'verificationUrl', 'imageUrl', 'imageMediaId', 'pdfMediaId',
+          'order', 'updatedAt'
+        ])
+        && isReqString(d, 'title', 1, 180)
+        && isReqString(d, 'issuer', 1, 140)
+        && isOptString(d, 'issueDate', 40)
+        && isOptString(d, 'credentialId', 100)
+        && isOptSafeUrl(d, 'verificationUrl', 400)
+        && isOptSafeUrl(d, 'imageUrl', 500)
+        && isOptString(d, 'imageMediaId', 128)
+        && isOptString(d, 'pdfMediaId', 128)
+        && d.order is number
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidResume(d) {
+      return d.keys().hasAll(['buttonLabel', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'summary', 'buttonLabel', 'fileName', 'pdfUrl', 'pdfMediaId', 'highlights', 'updatedAt'])
+        && isOptString(d, 'title', 140)
+        && isOptString(d, 'summary', 2000)
+        && isReqString(d, 'buttonLabel', 1, 60)
+        && isOptString(d, 'fileName', 180)
+        && isOptSafeUrl(d, 'pdfUrl', 500)
+        && isOptString(d, 'pdfMediaId', 128)
+        && isBoundedStringList(d, 'highlights', 12)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidContactMessagePublicCreate(d) {
+      return d.keys().hasAll(['name', 'email', 'subject', 'message', 'read', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'email', 'subject', 'message', 'read', 'createdAt', 'updatedAt'])
+        && isReqString(d, 'name', 1, 120)
+        && isReqString(d, 'email', 5, 160)
+        && d.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && isReqString(d, 'subject', 1, 180)
+        && isReqString(d, 'message', 5, 4000)
+        && d.read == false
+        && d.createdAt == request.time
+        && d.updatedAt == request.time;
+    }
+
+    function isValidContactMessage(d) {
+      return d.keys().hasAll(['name', 'email', 'subject', 'message', 'read', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'name', 'email', 'subject', 'message', 'read',
+          'aiPriority', 'aiCategory', 'aiSummary', 'aiDraftReply',
+          'createdAt', 'updatedAt'
+        ])
+        && isReqString(d, 'name', 1, 120)
+        && isReqString(d, 'email', 5, 160)
+        && isReqString(d, 'subject', 1, 180)
+        && isReqString(d, 'message', 5, 4000)
+        && d.read is bool
+        && (!('aiPriority' in d) || d.aiPriority in ['', 'low', 'medium', 'high'])
+        && isOptString(d, 'aiCategory', 60)
+        && isOptString(d, 'aiSummary', 500)
+        && isOptString(d, 'aiDraftReply', 2500)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSocialLink(d) {
+      return d.keys().hasAll(['platform', 'label', 'url', 'order', 'enabled', 'updatedAt'])
+        && d.keys().hasOnly(['platform', 'label', 'url', 'iconKey', 'order', 'enabled', 'updatedAt'])
+        && isReqString(d, 'platform', 1, 60)
+        && isReqString(d, 'label', 1, 80)
+        && isSafeUrl(d.url, 400)
+        && d.url.size() >= 1
+        && isOptString(d, 'iconKey', 60)
+        && d.order is number
+        && d.enabled is bool
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWebsiteSettings(d) {
+      return d.keys().hasAll(['siteTitle', 'brandWordmark', 'defaultTheme', 'updatedAt'])
+        && d.keys().hasOnly([
+          'siteTitle', 'brandWordmark', 'logoUrl', 'logoMediaId', 'faviconUrl',
+          'primaryColor', 'secondaryColor', 'accentColor', 'fontPairing',
+          'defaultTheme', 'seoTitle', 'metaDescription', 'footerText', 'copyrightText',
+          'updatedAt'
+        ])
+        && isReqString(d, 'siteTitle', 1, 140)
+        && isReqString(d, 'brandWordmark', 1, 60)
+        && isOptSafeUrl(d, 'logoUrl', 500)
+        && isOptString(d, 'logoMediaId', 128)
+        && isOptSafeUrl(d, 'faviconUrl', 500)
+        && isOptString(d, 'primaryColor', 32)
+        && isOptString(d, 'secondaryColor', 32)
+        && isOptString(d, 'accentColor', 32)
+        && (!('fontPairing' in d) || d.fontPairing in [
+          'editorial-grotesque', 'architectural-serif', 'modern-clean',
+          'tech-space', 'luxury-playfair', 'cyber-orbitron', 'anime-chakra',
+          'regal-cinzel', 'startup-poppins', 'swiss-manrope', 'avant-syne',
+          'terminal-mono', 'futurist-unbounded'
+        ])
+        && d.defaultTheme in ['dark', 'light']
+        && isOptString(d, 'seoTitle', 160)
+        && isOptString(d, 'metaDescription', 320)
+        && isOptString(d, 'footerText', 300)
+        && isOptString(d, 'copyrightText', 180)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSectionSetting(d) {
+      return d.keys().hasAll(['key', 'label', 'visible', 'order', 'updatedAt'])
+        && d.keys().hasOnly([
+          'key', 'label', 'visible', 'order', 'heading', 'description',
+          'backgroundStyle', 'backgroundMediaId', 'backgroundImageUrl', 'updatedAt'
+        ])
+        && d.key in ['hero', 'about', 'skills', 'expertise', 'projects', 'certifications', 'resume', 'contact']
+        && isReqString(d, 'label', 1, 60)
+        && d.visible is bool
+        && d.order is number
+        && isOptString(d, 'heading', 160)
+        && isOptString(d, 'description', 600)
+        && (!('backgroundStyle' in d) || d.backgroundStyle in ['canvas', 'surface', 'subtle-grid', 'image'])
+        && isOptString(d, 'backgroundMediaId', 128)
+        && isOptSafeUrl(d, 'backgroundImageUrl', 500)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(d) {
+      return d.keys().hasAll(['action', 'entity', 'summary', 'actorEmail', 'createdAt'])
+        && d.keys().hasOnly(['action', 'entity', 'summary', 'actorEmail', 'createdAt'])
+        && isReqString(d, 'action', 1, 60)
+        && isReqString(d, 'entity', 1, 60)
+        && isReqString(d, 'summary', 1, 300)
+        && isReqString(d, 'actorEmail', 3, 160)
+        && d.actorEmail == request.auth.token.email
+        && d.createdAt == request.time;
+    }
+
+    function isValidMediaFile(d) {
+      return d.keys().hasAll(['fileName', 'mimeType', 'sizeBytes', 'chunkCount', 'scope', 'createdAt'])
+        && d.keys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'chunkCount', 'scope', 'createdAt'])
+        && isReqString(d, 'fileName', 1, 180)
+        && isReqString(d, 'mimeType', 1, 100)
+        && d.sizeBytes is number && d.sizeBytes > 0 && d.sizeBytes <= 8000000
+        && d.chunkCount is number && d.chunkCount >= 1 && d.chunkCount <= 30
+        && d.scope in ['public', 'private']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidMediaChunk(d) {
+      return d.keys().hasAll(['index', 'data'])
+        && d.keys().hasOnly(['index', 'data'])
+        && d.index is number && d.index >= 0 && d.index < 30
+        && isReqString(d, 'data', 1, 450000);
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    // Single-admin mode: disable secondary admin accounts collection
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    match /system/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow create, update: if isValidId(docId) && isValidSystemBootstrap(incoming()) && isAdmin() && incoming().seededAt == request.time;
+      allow delete: if false;
+    }
+
+    match /profiles/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidProfile(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidProfile(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'title', 'location', 'availabilityNote', 'email', 'phone',
+          'website', 'bio', 'careerObjectives', 'avatarUrl', 'avatarMediaId',
+          'yearsExperience', 'shippedProducts', 'systemsUptime', 'openSourceStars', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /hero_content/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidHeroContent(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidHeroContent(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'eyebrow', 'heading', 'highlightWord', 'subtitle', 'animatedRoles',
+          'shortDescription', 'portraitUrl', 'portraitMediaId',
+          'primaryCtaLabel', 'primaryCtaUrl', 'secondaryCtaLabel', 'secondaryCtaUrl',
+          'animationsEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /about_content/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidAboutContent(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidAboutContent(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['heading', 'narrative', 'approach', 'personalInfo', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /education/{eduId} {
+      allow get: if isValidId(eduId);
+      allow list: if true;
+      allow create: if isValidId(eduId) && isValidEducation(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(eduId) && isValidEducation(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['degree', 'institution', 'period', 'location', 'description', 'order', 'updatedAt']);
+      allow delete: if isValidId(eduId) && isAdmin();
+    }
+
+    match /experience/{expId} {
+      allow get: if isValidId(expId);
+      allow list: if true;
+      allow create: if isValidId(expId) && isValidExperience(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(expId) && isValidExperience(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'company', 'period', 'location', 'highlights', 'order', 'updatedAt']);
+      allow delete: if isValidId(expId) && isAdmin();
+    }
+
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId);
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isValidId(skillId) && isValidSkill(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(skillId) && isValidSkill(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'iconKey', 'iconMediaId', 'levelNote', 'order', 'enabled', 'updatedAt']);
+      allow delete: if isValidId(skillId) && isAdmin();
+    }
+
+    match /expertise/{expId} {
+      allow get: if isValidId(expId);
+      allow list: if true;
+      allow create: if isValidId(expId) && isValidExpertise(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(expId) && isValidExpertise(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'iconKey', 'technologies', 'order', 'updatedAt']);
+      allow delete: if isValidId(expId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && ((resource != null && existing().status == 'published') || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isValidId(projectId) && isValidProject(incoming()) && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId) && isValidProject(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'summary', 'description', 'category',
+          'coverUrl', 'coverMediaId', 'tags', 'githubUrl', 'liveUrl',
+          'year', 'role', 'impactMetric', 'featured', 'status', 'order', 'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /project_images/{imageId} {
+      allow get: if isValidId(imageId) && ((resource != null && existing().projectStatus == 'published') || isAdmin());
+      allow list: if resource.data.projectStatus == 'published' || isAdmin();
+      allow create: if isValidId(imageId) && isValidProjectImage(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId));
+      allow update: if isValidId(imageId) && isValidProjectImage(incoming()) && isAdmin()
+        && incoming().projectId == existing().projectId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['projectStatus', 'url', 'mediaId', 'caption', 'order', 'updatedAt']);
+      allow delete: if isValidId(imageId) && isAdmin();
+    }
+
+    match /certifications/{certId} {
+      allow get: if isValidId(certId);
+      allow list: if true;
+      allow create: if isValidId(certId) && isValidCertification(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(certId) && isValidCertification(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'issuer', 'issueDate', 'credentialId',
+          'verificationUrl', 'imageUrl', 'imageMediaId', 'pdfMediaId',
+          'order', 'updatedAt'
+        ]);
+      allow delete: if isValidId(certId) && isAdmin();
+    }
+
+    match /resume/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidResume(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidResume(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'buttonLabel', 'fileName', 'pdfUrl', 'pdfMediaId', 'highlights', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) && isValidContactMessagePublicCreate(incoming());
+      allow update: if isValidId(messageId) && isValidContactMessage(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().name == existing().name
+        && incoming().email == existing().email
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['aiPriority', 'aiCategory', 'aiSummary', 'aiDraftReply', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'aiPriority', 'aiCategory', 'aiSummary', 'aiDraftReply', 'updatedAt'])
+        );
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    match /social_links/{linkId} {
+      allow get: if isValidId(linkId);
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isValidId(linkId) && isValidSocialLink(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(linkId) && isValidSocialLink(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['platform', 'label', 'url', 'iconKey', 'order', 'enabled', 'updatedAt']);
+      allow delete: if isValidId(linkId) && isAdmin();
+    }
+
+    match /website_settings/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidWebsiteSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isValidWebsiteSettings(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteTitle', 'brandWordmark', 'logoUrl', 'logoMediaId', 'faviconUrl',
+          'primaryColor', 'secondaryColor', 'accentColor', 'fontPairing',
+          'defaultTheme', 'seoTitle', 'metaDescription', 'footerText', 'copyrightText', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /section_settings/{sectionKey} {
+      allow get: if isValidId(sectionKey);
+      allow list: if true;
+      allow create: if isValidId(sectionKey) && isValidSectionSetting(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionKey) && isValidSectionSetting(incoming()) && isAdmin()
+        && incoming().key == existing().key
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'visible', 'order', 'heading', 'description',
+          'backgroundStyle', 'backgroundMediaId', 'backgroundImageUrl', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidActivityLog(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /media_files/{mediaId} {
+      allow get: if isValidId(mediaId) && ((resource != null && existing().scope == 'public') || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(mediaId) && isValidMediaFile(incoming()) && isAdmin() && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(mediaId) && isValidId(chunkId) && (
+          (exists(/databases/$(database)/documents/media_files/$(mediaId))
+            && get(/databases/$(database)/documents/media_files/$(mediaId)).data.scope == 'public')
+          || isAdmin()
+        );
+        allow list: if isValidId(mediaId) && (
+          (exists(/databases/$(database)/documents/media_files/$(mediaId))
+            && get(/databases/$(database)/documents/media_files/$(mediaId)).data.scope == 'public')
+          || isAdmin()
+        );
+        allow create: if isValidId(mediaId) && isValidId(chunkId) && isValidMediaChunk(incoming()) && isAdmin()
+          && exists(/databases/$(database)/documents/media_files/$(mediaId));
+        allow update: if false;
+        allow delete: if isValidId(mediaId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+  }
+}

@@ -1,0 +1,96 @@
+name: Release & Publish Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v3.1.0)'
+        required: true
+        default: 'v3.1.0'
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Package dist bundle
+        run: tar -czf portfolio-dist.tar.gz dist package.json server.ts README.md LICENSE SECURITY.md
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+          IMAGE_NAME=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push GitHub Package (Docker)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=HARIHARASUDHAN R — Personal Portfolio & CMS (${{ steps.meta.outputs.tag }}) with 100 themes, 90 effects, 32 motion backgrounds, 55 fonts, 54 languages, Liquid Glass UI, Ask AI, and Firebase Admin CMS.
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.url=https://hariharasudhan-profile.vercel.app
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Portfolio ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          overwrite_files: true
+          files: portfolio-dist.tar.gz
+
+      - name: Update GitHub About details (best-effort)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL -X PATCH \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}" \
+            -d '{"description":"Personal Portfolio & CMS (${{ steps.meta.outputs.tag }}) — 100 themes, 90 anime effects, 32 motion BGs, 55 fonts, 54 languages, Liquid Glass UI, Supabase comments, Ask AI & Firebase Admin CMS","homepage":"https://hariharasudhan-profile.vercel.app"}' || true
+          curl -fsSL -X PUT \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/topics" \
+            -d '{"names":["portfolio","react","typescript","tailwindcss","firebase","supabase","gemini-ai","anime-themes","cms","docker","mit-license"]}' || true

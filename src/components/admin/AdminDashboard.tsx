@@ -66,7 +66,7 @@ const NAV_ITEMS = [
 ] as const;
 
 export function AdminDashboard({ onViewSite }: Props) {
-  const { user, signOut, isAdmin, remainingMinutes } = useAuth();
+  const { user, signOut, isAdmin } = useAuth();
   const { data } = usePortfolio();
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -201,17 +201,9 @@ export function AdminDashboard({ onViewSite }: Props) {
       </nav>
 
       <div className="p-4 border-t border-line space-y-3">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-ink truncate">{user?.displayName || 'Administrator'}</p>
-            <p className="text-[11px] text-ink-subtle truncate">{user?.email}</p>
-          </div>
-          <span
-            className="text-[10px] font-mono-tabular px-2 py-0.5 rounded-full border border-line text-ink-subtle shrink-0"
-            title="Admin session automatically locks after 1 hour of inactivity"
-          >
-            Lock {remainingMinutes}m
-          </span>
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-ink truncate">{user?.displayName || 'Administrator'}</p>
+          <p className="text-[11px] text-ink-subtle truncate">{user?.email}</p>
         </div>
         <div className="flex items-center gap-2">
           <button

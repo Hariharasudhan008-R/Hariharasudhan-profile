@@ -1,4 +1,4 @@
-# HARIHARASUDHAN R — Personal Portfolio & CMS (v3.1.0)
+# HARIHARASUDHAN R — Personal Portfolio & CMS (v3.2.0)
 
 **Live Website:** [https://hariharasudhan-profile.vercel.app](https://hariharasudhan-profile.vercel.app)
 

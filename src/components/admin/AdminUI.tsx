@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Loader2, Sparkles, Upload, X } from 'lucide-react';
-import { uploadMediaFile } from '../../lib/media';
+import { deleteMediaFile, uploadMediaFile } from '../../lib/media';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../common/Toast';
 import { SmartImage } from '../common/SmartImage';
@@ -111,8 +111,12 @@ export function MediaUploadField({
     if (!file) return;
     setUploading(true);
     try {
+      const previousMediaId = mediaId;
       const res = await uploadMediaFile(file, 'public');
       onChange({ url: '', mediaId: res.mediaId, fileName: res.fileName });
+      if (previousMediaId && previousMediaId !== res.mediaId) {
+        void deleteMediaFile(previousMediaId);
+      }
       notify(`Uploaded ${res.fileName}`, 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Upload failed.', 'error');
@@ -129,7 +133,10 @@ export function MediaUploadField({
         {(url || mediaId) && (
           <button
             type="button"
-            onClick={() => onChange({ url: '', mediaId: '', fileName: '' })}
+            onClick={() => {
+              if (mediaId) void deleteMediaFile(mediaId);
+              onChange({ url: '', mediaId: '', fileName: '' });
+            }}
             className="text-[11px] text-ink-subtle hover:text-rose-500 inline-flex items-center gap-1"
           >
             <X className="h-3 w-3" />

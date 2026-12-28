@@ -1,0 +1,14 @@
+# Hariharasudhan R — Personal Portfolio & CMS
+
+> Personal portfolio website of Hariharasudhan R, an aspiring AI Engineer pursuing B.Tech in Artificial Intelligence and Data Science in Pudukkottai, Tamil Nadu, India.
+
+## Overview
+- **Live Website:** https://hariharasudhan-profile.vercel.app/
+- **GitHub:** https://github.com/Hariharasudhan008-R/Hariharasudhan-profile
+- **Focus Areas:** Artificial Intelligence, Data Science, Web Development (HTML, CSS, React, TypeScript), Python, SQL
+
+## Sections
+- [Home](https://hariharasudhan-profile.vercel.app/#home): Profile summary, location, academic track, core skills, and featured project.
+- [Projects](https://hariharasudhan-profile.vercel.app/#projects): Featured web and AI/data science projects including KKC Village Dashboard and AI-Powered Agricultural Business Opportunity & Profit Prediction System.
+- [Skills & Resume](https://hariharasudhan-profile.vercel.app/#skills): Technical skills, certifications, and downloadable/viewable resume.
+- [Contact & Comments](https://hariharasudhan-profile.vercel.app/#contact): Public comments stored in Supabase and direct contact links.

@@ -250,6 +250,11 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                           src={portraitSrc}
                           mediaId={data.hero.portraitMediaId || data.profile.avatarMediaId}
                           alt={`${data.profile.fullName} portrait`}
+                          width={640}
+                          height={800}
+                          loading="eager"
+                          decoding="sync"
+                          fetchPriority="high"
                           className={`relative w-full h-full ${
                             isCutout ? 'object-contain object-bottom pt-4 px-2' : 'object-cover object-top'
                           }`}
@@ -615,6 +620,8 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                           src={project.coverUrl}
                           mediaId={project.coverMediaId}
                           alt={localizedTitle}
+                          width={640}
+                          height={360}
                           className="w-full h-full object-cover object-top group-hover:scale-[1.02] transition-transform duration-300"
                           fallbackTitle={localizedTitle}
                         />
@@ -716,6 +723,8 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                         src={cert.imageUrl}
                         mediaId={cert.imageMediaId}
                         alt={cert.title}
+                        width={640}
+                        height={480}
                         className="w-full h-full object-cover"
                         fallbackTitle={cert.issuer}
                       />

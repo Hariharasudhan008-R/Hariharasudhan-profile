@@ -43,7 +43,7 @@ interface PortfolioContextValue {
 }
 
 const PortfolioContext = createContext<PortfolioContextValue | null>(null);
-const CACHE_KEY = 'portfolio_snapshot_v1';
+const CACHE_KEY = 'portfolio_snapshot_v2';
 const THEME_VARS_KEY = 'portfolio_theme_vars_v1';
 
 function loadCachedSnapshot(): Partial<PortfolioSnapshot> | null {
@@ -183,8 +183,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setEducation(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EducationItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setEducation([]);
+          } else {
+            setEducation(DEFAULT_SNAPSHOT.education);
           }
         },
         onErr(OperationType.LIST, 'education'),
@@ -197,8 +197,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setExperience(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExperienceItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setExperience([]);
+          } else {
+            setExperience(DEFAULT_SNAPSHOT.experience);
           }
         },
         onErr(OperationType.LIST, 'experience'),
@@ -214,8 +214,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setSkills(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SkillItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setSkills([]);
+          } else {
+            setSkills(DEFAULT_SNAPSHOT.skills);
           }
         },
         onErr(OperationType.LIST, 'skills'),
@@ -228,8 +228,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setExpertise(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExpertiseItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setExpertise([]);
+          } else {
+            setExpertise(DEFAULT_SNAPSHOT.expertise);
           }
         },
         onErr(OperationType.LIST, 'expertise'),
@@ -245,8 +245,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setProjects(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setProjects([]);
+          } else {
+            setProjects(DEFAULT_SNAPSHOT.projects);
           }
         },
         onErr(OperationType.LIST, 'projects'),
@@ -262,8 +262,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           if (!snap.empty) {
             setProjectImages(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectImageItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setProjectImages([]);
+          } else {
+            setProjectImages(DEFAULT_SNAPSHOT.projectImages);
           }
         },
         onErr(OperationType.LIST, 'project_images'),

@@ -45,6 +45,43 @@ function AppRouter() {
 
   const isAdminRoute = path === '/admin' || path.startsWith('/admin/');
 
+  // Disable copy, cut, paste, context menu, and text selection on the public site
+  useEffect(() => {
+    if (isAdminRoute) {
+      document.body.classList.remove('no-copy');
+      return;
+    }
+    document.body.classList.add('no-copy');
+    const blockEvent = (e: Event) => {
+      e.preventDefault();
+    };
+    const blockKeys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'v', 'a', 'u'].includes(e.key.toLowerCase())) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+          if (['c', 'x', 'v'].includes(e.key.toLowerCase())) {
+            e.preventDefault();
+          }
+          return;
+        }
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('copy', blockEvent);
+    document.addEventListener('cut', blockEvent);
+    document.addEventListener('paste', blockEvent);
+    document.addEventListener('contextmenu', blockEvent);
+    document.addEventListener('keydown', blockKeys);
+    return () => {
+      document.body.classList.remove('no-copy');
+      document.removeEventListener('copy', blockEvent);
+      document.removeEventListener('cut', blockEvent);
+      document.removeEventListener('paste', blockEvent);
+      document.removeEventListener('contextmenu', blockEvent);
+      document.removeEventListener('keydown', blockKeys);
+    };
+  }, [isAdminRoute]);
+
   useEffect(() => {
     if (!authReady || !adminChecked) return;
     if (path === '/admin/login' && user && isAdmin) {

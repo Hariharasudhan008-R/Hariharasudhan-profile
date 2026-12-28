@@ -34,7 +34,24 @@ export function PdfCanvasViewer({ src, className = '', title = 'PDF Document' }:
     return () => ro.disconnect();
   }, []);
 
-  // Load PDF bytes from either same-origin URL or data: URL
+function decodeDataUrlToBytes(dataUrl: string): Uint8Array {
+  const commaIdx = dataUrl.indexOf(',');
+  const header = commaIdx >= 0 ? dataUrl.slice(0, commaIdx) : '';
+  const body = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  if (/;base64/i.test(header)) {
+    const clean = body.replace(/\s+/g, '');
+    const binary = window.atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+  const decoded = decodeURIComponent(body);
+  return new TextEncoder().encode(decoded);
+}
+
+  // Load PDF bytes from either data: URL (direct base64 decode) or HTTP URL
   useEffect(() => {
     let cancelled = false;
     let loadedTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
@@ -47,14 +64,20 @@ export function PdfCanvasViewer({ src, className = '', title = 'PDF Document' }:
 
     (async () => {
       try {
-        const res = await fetch(src);
-        if (!res.ok) {
-          throw new Error(`Could not load PDF (status ${res.status}).`);
+        let dataBytes: Uint8Array;
+        if (src.startsWith('data:')) {
+          dataBytes = decodeDataUrlToBytes(src);
+        } else {
+          const res = await fetch(src);
+          if (!res.ok) {
+            throw new Error(`Could not load PDF (status ${res.status}).`);
+          }
+          const buf = await res.arrayBuffer();
+          dataBytes = new Uint8Array(buf);
         }
-        const bytes = await res.arrayBuffer();
         if (cancelled) return;
 
-        loadedTask = pdfjsLib.getDocument({ data: new Uint8Array(bytes) });
+        loadedTask = pdfjsLib.getDocument({ data: dataBytes });
         activeDoc = await loadedTask.promise;
         if (cancelled) {
           await loadedTask.destroy();

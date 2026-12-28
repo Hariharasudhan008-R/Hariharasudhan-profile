@@ -21,7 +21,10 @@ export function ResumeSection({ resume, section, ownerName }: Props) {
     let active = true;
     if (resume.pdfMediaId) {
       resolveMediaDataUrl(resume.pdfMediaId).then((url) => {
-        if (active && url) setPdfSrc(url);
+        if (!active) return;
+        if (url) setPdfSrc(url);
+        else if (resume.pdfUrl) setPdfSrc(resume.pdfUrl);
+        else setPdfSrc('');
       });
     } else if (resume.pdfUrl) {
       setPdfSrc(resume.pdfUrl);
@@ -46,18 +49,46 @@ export function ResumeSection({ resume, section, ownerName }: Props) {
     };
   }, [previewOpen]);
 
-  const handleDownload = () => {
-    if (pdfSrc) {
+  const handleDownload = async () => {
+    if (!pdfSrc) {
+      window.print();
+      return;
+    }
+    const fileName = resume.fileName || 'Resume.pdf';
+    try {
+      let blob: Blob;
+      if (pdfSrc.startsWith('data:')) {
+        const commaIdx = pdfSrc.indexOf(',');
+        const header = commaIdx >= 0 ? pdfSrc.slice(0, commaIdx) : '';
+        const body = (commaIdx >= 0 ? pdfSrc.slice(commaIdx + 1) : pdfSrc).replace(/\s+/g, '');
+        const mimeMatch = header.match(/^data:([^;]+)/i);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+        const binary = window.atob(body);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        blob = new Blob([bytes], { type: mime });
+      } else {
+        const res = await fetch(pdfSrc);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        blob = await res.blob();
+      }
+      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = pdfSrc;
-      a.download = resume.fileName || 'Resume.pdf';
-      a.rel = 'noreferrer';
+      a.href = objectUrl;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-    } else {
-      // Printable fallback when no PDF has been uploaded yet
-      window.print();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    } catch {
+      const a = document.createElement('a');
+      a.href = pdfSrc;
+      a.download = fileName;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     }
   };
 

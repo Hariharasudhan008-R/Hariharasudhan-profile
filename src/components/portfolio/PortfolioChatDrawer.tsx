@@ -27,19 +27,19 @@ function buildLocalAnswer(question: string, data: PortfolioSnapshot): string {
   const wantsContact = /contact|email|reach|hire|linkedin|social|connect|phone|location/.test(q);
 
   if (wantsEdu || wantsExp) {
-    if (data.profile.summary || data.about.biography) {
-      parts.push(`**About ${data.profile.fullName}**\n${data.profile.title || ''}\n${data.about.biography || data.profile.summary || ''}`.trim());
+    if (data.profile.bio || data.about.narrative) {
+      parts.push(`**About ${data.profile.fullName}**\n${data.profile.title || ''}\n${data.about.narrative || data.profile.bio || ''}`.trim());
     }
     if (data.education.length > 0 && wantsEdu) {
       const eduLines = data.education.map(
-        (e) => `• ${e.degree}${e.field ? ` in ${e.field}` : ''} — ${e.institution} (${e.startYear || ''}–${e.endYear || 'Present'})`,
+        (e) => `• ${e.degree} — ${e.institution}${e.period ? ` (${e.period})` : ''}`,
       );
       parts.push(`**Education**\n${eduLines.join('\n')}`);
     }
     if (wantsExp) {
       if (data.experience.length > 0) {
         const expLines = data.experience.map(
-          (x) => `• ${x.role} at ${x.company} (${x.startDate || ''}–${x.endDate || 'Present'})${x.summary ? `: ${x.summary}` : ''}`,
+          (x) => `• ${x.role} at ${x.company}${x.period ? ` (${x.period})` : ''}${x.highlights?.length ? `: ${x.highlights.join(', ')}` : ''}`,
         );
         parts.push(`**Experience**\n${expLines.join('\n')}`);
       } else {
@@ -65,7 +65,7 @@ function buildLocalAnswer(question: string, data: PortfolioSnapshot): string {
     if (pub.length > 0) {
       const projLines = pub.map(
         (p) =>
-          `• **${p.title}** (${p.category}${p.year ? ` · ${p.year}` : ''}): ${p.summary}${p.techStack?.length ? ` [${p.techStack.join(', ')}]` : ''}`,
+          `• **${p.title}** (${p.category}${p.year ? ` · ${p.year}` : ''}): ${p.summary}${p.tags?.length ? ` [${p.tags.join(', ')}]` : ''}`,
       );
       parts.push(`**Published Projects**\n${projLines.join('\n')}`);
     }

@@ -15,13 +15,48 @@ const CHUNK_SIZE = 320_000; // Safely below 450k rule limit & 1MB doc limit
 const MAX_UPLOAD_BYTES = 6_000_000; // 6 MB cap
 
 const mediaDataUrlCache = new Map<string, string>();
+const MEDIA_STORAGE_PREFIX = 'portfolio_media_v1:';
+
+export function getCachedMediaDataUrl(mediaId?: string): string | null {
+  if (!mediaId) return null;
+  const mem = mediaDataUrlCache.get(mediaId);
+  if (mem) return mem;
+  try {
+    const stored = window.localStorage.getItem(MEDIA_STORAGE_PREFIX + mediaId);
+    if (stored) {
+      mediaDataUrlCache.set(mediaId, stored);
+      return stored;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function setCachedMediaDataUrl(mediaId: string, dataUrl: string): void {
+  mediaDataUrlCache.set(mediaId, dataUrl);
+  try {
+    window.localStorage.setItem(MEDIA_STORAGE_PREFIX + mediaId, dataUrl);
+  } catch {
+    // Ignore storage quota errors (keep in memory cache)
+  }
+}
+
+function removeCachedMediaDataUrl(mediaId: string): void {
+  mediaDataUrlCache.delete(mediaId);
+  try {
+    window.localStorage.removeItem(MEDIA_STORAGE_PREFIX + mediaId);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function makeSafeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-async function compressImageToDataUrl(file: File, maxDim = 1600, quality = 0.82): Promise<string> {
+async function compressImageToDataUrl(file: File, maxDim = 1200, quality = 0.78): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Failed to read selected image file.'));
@@ -113,7 +148,7 @@ export async function uploadMediaFile(
       });
     }
     await batch.commit();
-    mediaDataUrlCache.set(mediaId, dataUrl);
+    setCachedMediaDataUrl(mediaId, dataUrl);
     return { mediaId, fileName, mimeType, sizeBytes: file.size, previewUrl: dataUrl };
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `media_files/${mediaId}`);
@@ -122,7 +157,7 @@ export async function uploadMediaFile(
 
 export async function resolveMediaDataUrl(mediaId: string): Promise<string | null> {
   if (!mediaId) return null;
-  const cached = mediaDataUrlCache.get(mediaId);
+  const cached = getCachedMediaDataUrl(mediaId);
   if (cached) return cached;
 
   try {
@@ -135,7 +170,7 @@ export async function resolveMediaDataUrl(mediaId: string): Promise<string | nul
     if (chunksSnap.empty) return null;
     const combined = chunksSnap.docs.map((d) => String(d.data().data || '')).join('');
     const dataUrl = `data:${meta.mimeType};base64,${combined}`;
-    mediaDataUrlCache.set(mediaId, dataUrl);
+    setCachedMediaDataUrl(mediaId, dataUrl);
     return dataUrl;
   } catch (err) {
     console.warn('Failed to resolve media asset:', mediaId, err instanceof Error ? err.message : String(err));
@@ -151,7 +186,7 @@ export async function deleteMediaFile(mediaId: string): Promise<void> {
       await deleteDoc(chunkDoc.ref);
     }
     await deleteDoc(doc(db, 'media_files', mediaId));
-    mediaDataUrlCache.delete(mediaId);
+    removeCachedMediaDataUrl(mediaId);
   } catch (err) {
     console.warn('Failed to clean up media file:', mediaId, err instanceof Error ? err.message : String(err));
   }

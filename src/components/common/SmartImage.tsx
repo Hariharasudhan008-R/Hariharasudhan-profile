@@ -8,9 +8,25 @@ interface SmartImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  width?: number;
+  height?: number;
+  loading?: 'lazy' | 'eager';
+  decoding?: 'async' | 'sync' | 'auto';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
-export function SmartImage({ src, mediaId, alt, className = '', fallbackTitle }: SmartImageProps) {
+export function SmartImage({
+  src,
+  mediaId,
+  alt,
+  className = '',
+  fallbackTitle,
+  width,
+  height,
+  loading = 'lazy',
+  decoding = 'async',
+  fetchPriority,
+}: SmartImageProps) {
   const [resolved, setResolved] = useState<string>(src || '');
   const [failed, setFailed] = useState(false);
 
@@ -53,6 +69,11 @@ export function SmartImage({ src, mediaId, alt, className = '', fallbackTitle }:
     <img
       src={resolved}
       alt={alt}
+      width={width}
+      height={height}
+      loading={loading}
+      decoding={decoding}
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

@@ -725,3 +725,19 @@ html[data-style-fx="style-neon"] ::-webkit-scrollbar-thumb {
   background: var(--accent);
   box-shadow: 0 0 10px var(--accent);
 }
+
+/* Disable text selection on public website */
+body.no-copy {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+body.no-copy input,
+body.no-copy textarea {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}

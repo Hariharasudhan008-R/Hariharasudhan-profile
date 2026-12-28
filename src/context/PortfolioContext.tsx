@@ -2,10 +2,17 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
   where,
+  type DocumentData,
+  type DocumentReference,
+  type DocumentSnapshot,
+  type Query,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, isFirebaseConfigured, OperationType } from '../lib/firebase';
 import { DEFAULT_SNAPSHOT } from '../lib/seedData';
@@ -112,9 +119,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return;
     }
+    let cancelled = false;
     const unsubs: Array<() => void> = [];
 
     const onErr = (op: OperationType, path: string) => (err: Error) => {
+      if (cancelled) return;
       setError(err.message);
       try {
         handleFirestoreError(err, op, path);
@@ -123,219 +132,243 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    unsubs.push(
-      onSnapshot(
-        doc(db, 'profiles', 'main'),
-        (snap) => {
-          if (snap.exists()) {
-            setProfile(snap.data() as ProfileData);
-            setHasLiveData(true);
-          }
-          setLoading(false);
-        },
-        onErr(OperationType.GET, 'profiles/main'),
-      ),
+    // Public visitors & Googlebot use one-shot getDoc/getDocs to avoid long-lived
+    // Firestore Listen/channel XHR streams timing out in Google Search Console & Lighthouse.
+    // Authenticated admins keep real-time onSnapshot listeners.
+    const subDoc = (
+      ref: DocumentReference<DocumentData>,
+      onNext: (snap: DocumentSnapshot<DocumentData>) => void,
+      op: OperationType,
+      path: string,
+    ) => {
+      if (isAdmin) {
+        unsubs.push(onSnapshot(ref, onNext, onErr(op, path)));
+      } else {
+        getDoc(ref)
+          .then((snap) => {
+            if (!cancelled) onNext(snap);
+          })
+          .catch((err) => onErr(op, path)(err as Error));
+      }
+    };
+
+    const subCol = (
+      q: Query<DocumentData>,
+      onNext: (snap: QuerySnapshot<DocumentData>) => void,
+      op: OperationType,
+      path: string,
+    ) => {
+      if (isAdmin) {
+        unsubs.push(onSnapshot(q, onNext, onErr(op, path)));
+      } else {
+        getDocs(q)
+          .then((snap) => {
+            if (!cancelled) onNext(snap);
+          })
+          .catch((err) => onErr(op, path)(err as Error));
+      }
+    };
+
+    subDoc(
+      doc(db, 'profiles', 'main'),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile(snap.data() as ProfileData);
+          setHasLiveData(true);
+        }
+        setLoading(false);
+      },
+      OperationType.GET,
+      'profiles/main',
     );
 
-    unsubs.push(
-      onSnapshot(
-        doc(db, 'hero_content', 'main'),
-        (snap) => {
-          if (snap.exists()) setHero(snap.data() as HeroData);
-        },
-        onErr(OperationType.GET, 'hero_content/main'),
-      ),
+    subDoc(
+      doc(db, 'hero_content', 'main'),
+      (snap) => {
+        if (snap.exists()) setHero(snap.data() as HeroData);
+      },
+      OperationType.GET,
+      'hero_content/main',
     );
 
-    unsubs.push(
-      onSnapshot(
-        doc(db, 'about_content', 'main'),
-        (snap) => {
-          if (snap.exists()) setAbout(snap.data() as AboutData);
-        },
-        onErr(OperationType.GET, 'about_content/main'),
-      ),
+    subDoc(
+      doc(db, 'about_content', 'main'),
+      (snap) => {
+        if (snap.exists()) setAbout(snap.data() as AboutData);
+      },
+      OperationType.GET,
+      'about_content/main',
     );
 
-    unsubs.push(
-      onSnapshot(
-        doc(db, 'resume', 'main'),
-        (snap) => {
-          if (snap.exists()) setResume(snap.data() as ResumeData);
-        },
-        onErr(OperationType.GET, 'resume/main'),
-      ),
+    subDoc(
+      doc(db, 'resume', 'main'),
+      (snap) => {
+        if (snap.exists()) setResume(snap.data() as ResumeData);
+      },
+      OperationType.GET,
+      'resume/main',
     );
 
-    unsubs.push(
-      onSnapshot(
-        doc(db, 'website_settings', 'main'),
-        (snap) => {
-          if (snap.exists()) setSettings(snap.data() as WebsiteSettingsData);
-        },
-        onErr(OperationType.GET, 'website_settings/main'),
-      ),
+    subDoc(
+      doc(db, 'website_settings', 'main'),
+      (snap) => {
+        if (snap.exists()) setSettings(snap.data() as WebsiteSettingsData);
+      },
+      OperationType.GET,
+      'website_settings/main',
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'education'), limit(50)),
-        (snap) => {
-          if (!snap.empty) {
-            setEducation(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EducationItem, 'id'>) }))));
-          } else {
-            setEducation(DEFAULT_SNAPSHOT.education);
-          }
-        },
-        onErr(OperationType.LIST, 'education'),
-      ),
+    subCol(
+      query(collection(db, 'education'), limit(50)),
+      (snap) => {
+        if (!snap.empty) {
+          setEducation(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EducationItem, 'id'>) }))));
+        } else {
+          setEducation(DEFAULT_SNAPSHOT.education);
+        }
+      },
+      OperationType.LIST,
+      'education',
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'experience'), limit(50)),
-        (snap) => {
-          if (!snap.empty) {
-            setExperience(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExperienceItem, 'id'>) }))));
-          } else {
-            setExperience(DEFAULT_SNAPSHOT.experience);
-          }
-        },
-        onErr(OperationType.LIST, 'experience'),
-      ),
+    subCol(
+      query(collection(db, 'experience'), limit(50)),
+      (snap) => {
+        if (!snap.empty) {
+          setExperience(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExperienceItem, 'id'>) }))));
+        } else {
+          setExperience(DEFAULT_SNAPSHOT.experience);
+        }
+      },
+      OperationType.LIST,
+      'experience',
     );
 
     const skillsQuery = isAdmin
       ? query(collection(db, 'skills'), limit(100))
       : query(collection(db, 'skills'), where('enabled', '==', true), limit(100));
-    unsubs.push(
-      onSnapshot(
-        skillsQuery,
-        (snap) => {
-          if (!snap.empty) {
-            setSkills(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SkillItem, 'id'>) }))));
-          } else {
-            setSkills(DEFAULT_SNAPSHOT.skills);
-          }
-        },
-        onErr(OperationType.LIST, 'skills'),
-      ),
+    subCol(
+      skillsQuery,
+      (snap) => {
+        if (!snap.empty) {
+          setSkills(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SkillItem, 'id'>) }))));
+        } else {
+          setSkills(DEFAULT_SNAPSHOT.skills);
+        }
+      },
+      OperationType.LIST,
+      'skills',
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'expertise'), limit(50)),
-        (snap) => {
-          if (!snap.empty) {
-            setExpertise(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExpertiseItem, 'id'>) }))));
-          } else {
-            setExpertise(DEFAULT_SNAPSHOT.expertise);
-          }
-        },
-        onErr(OperationType.LIST, 'expertise'),
-      ),
+    subCol(
+      query(collection(db, 'expertise'), limit(50)),
+      (snap) => {
+        if (!snap.empty) {
+          setExpertise(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExpertiseItem, 'id'>) }))));
+        } else {
+          setExpertise(DEFAULT_SNAPSHOT.expertise);
+        }
+      },
+      OperationType.LIST,
+      'expertise',
     );
 
     const projectsQuery = isAdmin
       ? query(collection(db, 'projects'), limit(100))
       : query(collection(db, 'projects'), where('status', '==', 'published'), limit(100));
-    unsubs.push(
-      onSnapshot(
-        projectsQuery,
-        (snap) => {
-          if (!snap.empty) {
-            setProjects(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectItem, 'id'>) }))));
-          } else {
-            setProjects(DEFAULT_SNAPSHOT.projects);
-          }
-        },
-        onErr(OperationType.LIST, 'projects'),
-      ),
+    subCol(
+      projectsQuery,
+      (snap) => {
+        if (!snap.empty) {
+          setProjects(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectItem, 'id'>) }))));
+        } else {
+          setProjects(DEFAULT_SNAPSHOT.projects);
+        }
+      },
+      OperationType.LIST,
+      'projects',
     );
 
     const projectImgQuery = isAdmin
       ? query(collection(db, 'project_images'), limit(150))
       : query(collection(db, 'project_images'), where('projectStatus', '==', 'published'), limit(150));
-    unsubs.push(
-      onSnapshot(
-        projectImgQuery,
-        (snap) => {
-          if (!snap.empty) {
-            setProjectImages(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectImageItem, 'id'>) }))));
-          } else {
-            setProjectImages(DEFAULT_SNAPSHOT.projectImages);
-          }
-        },
-        onErr(OperationType.LIST, 'project_images'),
-      ),
+    subCol(
+      projectImgQuery,
+      (snap) => {
+        if (!snap.empty) {
+          setProjectImages(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectImageItem, 'id'>) }))));
+        } else {
+          setProjectImages(DEFAULT_SNAPSHOT.projectImages);
+        }
+      },
+      OperationType.LIST,
+      'project_images',
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'certifications'), limit(60)),
-        (snap) => {
-          if (!snap.empty) {
-            setCertifications(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CertificationItem, 'id'>) }))));
-          } else if (hasLiveRef.current) {
-            setCertifications([]);
-          }
-        },
-        onErr(OperationType.LIST, 'certifications'),
-      ),
+    subCol(
+      query(collection(db, 'certifications'), limit(60)),
+      (snap) => {
+        if (!snap.empty) {
+          setCertifications(sortByOrder(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CertificationItem, 'id'>) }))));
+        } else if (hasLiveRef.current) {
+          setCertifications([]);
+        }
+      },
+      OperationType.LIST,
+      'certifications',
     );
 
     const socialQuery = isAdmin
       ? query(collection(db, 'social_links'), limit(30))
       : query(collection(db, 'social_links'), where('enabled', '==', true), limit(30));
-    unsubs.push(
-      onSnapshot(
-        socialQuery,
-        (snap) => {
-          if (!snap.empty) {
-            const liveLinks = snap.docs.map((d) => ({
-              id: d.id,
-              ...(d.data() as Omit<SocialLinkItem, 'id'>),
-            }));
-            const existingIds = new Set(liveLinks.map((l) => l.id));
-            const existingKeys = new Set(liveLinks.map((l) => (l.iconKey || '').toLowerCase()));
-            const merged = [...liveLinks];
-            for (const def of DEFAULT_SNAPSHOT.socialLinks) {
-              const key = (def.iconKey || '').toLowerCase();
-              const isNewProfile =
-                def.id === 'soc_x' || def.id === 'soc_bluesky' || def.id === 'soc_reddit';
-              if (isNewProfile && !existingIds.has(def.id) && !existingKeys.has(key)) {
-                merged.push(def);
-              }
+    subCol(
+      socialQuery,
+      (snap) => {
+        if (!snap.empty) {
+          const liveLinks = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SocialLinkItem, 'id'>),
+          }));
+          const existingIds = new Set(liveLinks.map((l) => l.id));
+          const existingKeys = new Set(liveLinks.map((l) => (l.iconKey || '').toLowerCase()));
+          const merged = [...liveLinks];
+          for (const def of DEFAULT_SNAPSHOT.socialLinks) {
+            const key = (def.iconKey || '').toLowerCase();
+            const isNewProfile =
+              def.id === 'soc_x' || def.id === 'soc_bluesky' || def.id === 'soc_reddit';
+            if (isNewProfile && !existingIds.has(def.id) && !existingKeys.has(key)) {
+              merged.push(def);
             }
-            // Keep Email neatly at the end when merging new profiles
-            merged.sort((a, b) => {
-              const aIsMail = a.iconKey === 'mail' || a.iconKey === 'email';
-              const bIsMail = b.iconKey === 'mail' || b.iconKey === 'email';
-              if (aIsMail !== bIsMail) return aIsMail ? 1 : -1;
-              return (a.order ?? 0) - (b.order ?? 0);
-            });
-            setSocialLinks(merged);
-          } else if (hasLiveRef.current) {
-            setSocialLinks([]);
           }
-        },
-        onErr(OperationType.LIST, 'social_links'),
-      ),
+          // Keep Email neatly at the end when merging new profiles
+          merged.sort((a, b) => {
+            const aIsMail = a.iconKey === 'mail' || a.iconKey === 'email';
+            const bIsMail = b.iconKey === 'mail' || b.iconKey === 'email';
+            if (aIsMail !== bIsMail) return aIsMail ? 1 : -1;
+            return (a.order ?? 0) - (b.order ?? 0);
+          });
+          setSocialLinks(merged);
+        } else if (hasLiveRef.current) {
+          setSocialLinks([]);
+        }
+      },
+      OperationType.LIST,
+      'social_links',
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'section_settings'), limit(20)),
-        (snap) => {
-          if (!snap.empty) {
-            setSections(sortByOrder(snap.docs.map((d) => d.data() as SectionSettingItem)));
-          }
-        },
-        onErr(OperationType.LIST, 'section_settings'),
-      ),
+    subCol(
+      query(collection(db, 'section_settings'), limit(20)),
+      (snap) => {
+        if (!snap.empty) {
+          setSections(sortByOrder(snap.docs.map((d) => d.data() as SectionSettingItem)));
+        }
+      },
+      OperationType.LIST,
+      'section_settings',
     );
 
     return () => {
+      cancelled = true;
       unsubs.forEach((u) => u());
     };
   }, [isAdmin]);

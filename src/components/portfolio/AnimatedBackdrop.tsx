@@ -87,7 +87,7 @@ export function AnimatedBackdrop() {
     const isDark = activeTheme === 'dark';
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = 1;
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.floor(width * dpr);

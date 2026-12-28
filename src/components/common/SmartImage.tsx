@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
-import { resolveMediaDataUrl } from '../../lib/media';
+import { getCachedMediaDataUrl, resolveMediaDataUrl } from '../../lib/media';
 
 interface SmartImageProps {
   src?: string;
@@ -27,26 +27,53 @@ export function SmartImage({
   decoding = 'async',
   fetchPriority,
 }: SmartImageProps) {
-  const [resolved, setResolved] = useState<string>(src || '');
+  const [resolved, setResolved] = useState<string>(() => {
+    if (mediaId) return getCachedMediaDataUrl(mediaId) || '';
+    return src || '';
+  });
+  const [loadingMedia, setLoadingMedia] = useState<boolean>(() => {
+    if (!mediaId) return false;
+    return !getCachedMediaDataUrl(mediaId);
+  });
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     setFailed(false);
     if (mediaId) {
+      const cached = getCachedMediaDataUrl(mediaId);
+      if (cached) {
+        setResolved(cached);
+        setLoadingMedia(false);
+        return;
+      }
+      setResolved('');
+      setLoadingMedia(true);
       resolveMediaDataUrl(mediaId).then((url) => {
         if (!active) return;
+        setLoadingMedia(false);
         if (url) setResolved(url);
         else if (src) setResolved(src);
         else setResolved('');
       });
     } else {
+      setLoadingMedia(false);
       setResolved(src || '');
     }
     return () => {
       active = false;
     };
   }, [src, mediaId]);
+
+  if (loadingMedia) {
+    return (
+      <div
+        className={`bg-surface-muted animate-pulse ${className}`}
+        role="img"
+        aria-label={alt}
+      />
+    );
+  }
 
   if (!resolved || failed) {
     return (

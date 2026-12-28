@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PortfolioProvider } from './context/PortfolioContext';
 import { EffectsProvider } from './context/EffectsContext';
@@ -6,9 +6,14 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './components/common/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PublicPortfolio } from './components/portfolio/PublicPortfolio';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { AdminLogin } from './components/admin/AdminLogin';
 import { testConnection } from './lib/firebase';
+
+const AdminDashboard = lazy(() =>
+  import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const AdminLogin = lazy(() =>
+  import('./components/admin/AdminLogin').then((m) => ({ default: m.AdminLogin }))
+);
 
 function usePathname() {
   const [path, setPath] = useState(() => window.location.pathname);
@@ -57,10 +62,21 @@ function AppRouter() {
         </div>
       );
     }
-    if (!user || !isAdmin || path === '/admin/login') {
-      return <AdminLogin onBackToPortfolio={() => navigate('/')} />;
-    }
-    return <AdminDashboard onViewSite={() => navigate('/')} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-canvas text-ink flex items-center justify-center">
+            <p className="text-sm text-ink-muted">Loading...</p>
+          </div>
+        }
+      >
+        {!user || !isAdmin || path === '/admin/login' ? (
+          <AdminLogin onBackToPortfolio={() => navigate('/')} />
+        ) : (
+          <AdminDashboard onViewSite={() => navigate('/')} />
+        )}
+      </Suspense>
+    );
   }
 
   return <PublicPortfolio onNavigateAdmin={() => navigate('/admin')} />;

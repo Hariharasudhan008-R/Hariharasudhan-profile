@@ -1,24 +1,28 @@
 {
   "specVersion": "1.0",
-  "name": "Hariharasudhan R Portfolio",
-  "description": "Personal portfolio and live CMS of Hariharasudhan R, aspiring AI Engineer pursuing B.Tech Artificial Intelligence and Data Science.",
-  "url": "https://hariharasudhan-profile.vercel.app/",
   "entries": [
     {
-      "id": "llms-txt",
-      "name": "Portfolio Summary (llms.txt)",
-      "type": "documentation",
+      "identifier": "urn:hariharasudhan-profile:llms-txt",
+      "displayName": "Hariharasudhan R Portfolio Summary (llms.txt)",
+      "type": "text/markdown",
       "url": "https://hariharasudhan-profile.vercel.app/llms.txt",
-      "mediaType": "text/markdown",
-      "description": "Structured Markdown overview of Hariharasudhan R's portfolio, projects, skills, and contact links."
+      "description": "Structured Markdown overview of Hariharasudhan R's portfolio, projects, skills, and contact links.",
+      "representativeQueries": [
+        "Who is Hariharasudhan R?",
+        "What projects has Hariharasudhan R built?",
+        "What are Hariharasudhan R's AI and Data Science skills?"
+      ]
     },
     {
-      "id": "sitemap",
-      "name": "XML Sitemap",
-      "type": "sitemap",
+      "identifier": "urn:hariharasudhan-profile:sitemap",
+      "displayName": "Hariharasudhan R Portfolio Sitemap",
+      "type": "application/xml",
       "url": "https://hariharasudhan-profile.vercel.app/sitemap.xml",
-      "mediaType": "application/xml",
-      "description": "Crawlable URL sitemap for search engines and agents."
+      "description": "Crawlable XML sitemap listing public pages of the portfolio.",
+      "representativeQueries": [
+        "List all pages on Hariharasudhan R's portfolio",
+        "Find sitemap for hariharasudhan-profile.vercel.app"
+      ]
     }
   ]
 }

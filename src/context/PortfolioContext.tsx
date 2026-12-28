@@ -43,31 +43,45 @@ interface PortfolioContextValue {
 }
 
 const PortfolioContext = createContext<PortfolioContextValue | null>(null);
+const CACHE_KEY = 'portfolio_snapshot_v1';
+const THEME_VARS_KEY = 'portfolio_theme_vars_v1';
+
+function loadCachedSnapshot(): Partial<PortfolioSnapshot> | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PortfolioSnapshot>;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 function sortByOrder<T extends { order?: number }>(list: T[]): T[] {
   return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
 export function PortfolioProvider({ children }: { children: React.ReactNode }) {
-  const { authReady, isAdmin } = useAuth();
-  const [profile, setProfile] = useState<ProfileData>(DEFAULT_SNAPSHOT.profile);
-  const [hero, setHero] = useState<HeroData>(DEFAULT_SNAPSHOT.hero);
-  const [about, setAbout] = useState<AboutData>(DEFAULT_SNAPSHOT.about);
-  const [education, setEducation] = useState<EducationItem[]>(DEFAULT_SNAPSHOT.education);
-  const [experience, setExperience] = useState<ExperienceItem[]>(DEFAULT_SNAPSHOT.experience);
-  const [skills, setSkills] = useState<SkillItem[]>(DEFAULT_SNAPSHOT.skills);
-  const [expertise, setExpertise] = useState<ExpertiseItem[]>(DEFAULT_SNAPSHOT.expertise);
-  const [projects, setProjects] = useState<ProjectItem[]>(DEFAULT_SNAPSHOT.projects);
-  const [projectImages, setProjectImages] = useState<ProjectImageItem[]>(DEFAULT_SNAPSHOT.projectImages);
-  const [certifications, setCertifications] = useState<CertificationItem[]>(DEFAULT_SNAPSHOT.certifications);
-  const [resume, setResume] = useState<ResumeData>(DEFAULT_SNAPSHOT.resume);
-  const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(DEFAULT_SNAPSHOT.socialLinks);
-  const [settings, setSettings] = useState<WebsiteSettingsData>(DEFAULT_SNAPSHOT.settings);
-  const [sections, setSections] = useState<SectionSettingItem[]>(DEFAULT_SNAPSHOT.sections);
+  const { isAdmin } = useAuth();
+  const cached = useMemo(() => loadCachedSnapshot(), []);
+  const [profile, setProfile] = useState<ProfileData>(cached?.profile ?? DEFAULT_SNAPSHOT.profile);
+  const [hero, setHero] = useState<HeroData>(cached?.hero ?? DEFAULT_SNAPSHOT.hero);
+  const [about, setAbout] = useState<AboutData>(cached?.about ?? DEFAULT_SNAPSHOT.about);
+  const [education, setEducation] = useState<EducationItem[]>(cached?.education ?? DEFAULT_SNAPSHOT.education);
+  const [experience, setExperience] = useState<ExperienceItem[]>(cached?.experience ?? DEFAULT_SNAPSHOT.experience);
+  const [skills, setSkills] = useState<SkillItem[]>(cached?.skills ?? DEFAULT_SNAPSHOT.skills);
+  const [expertise, setExpertise] = useState<ExpertiseItem[]>(cached?.expertise ?? DEFAULT_SNAPSHOT.expertise);
+  const [projects, setProjects] = useState<ProjectItem[]>(cached?.projects ?? DEFAULT_SNAPSHOT.projects);
+  const [projectImages, setProjectImages] = useState<ProjectImageItem[]>(cached?.projectImages ?? DEFAULT_SNAPSHOT.projectImages);
+  const [certifications, setCertifications] = useState<CertificationItem[]>(cached?.certifications ?? DEFAULT_SNAPSHOT.certifications);
+  const [resume, setResume] = useState<ResumeData>(cached?.resume ?? DEFAULT_SNAPSHOT.resume);
+  const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(cached?.socialLinks ?? DEFAULT_SNAPSHOT.socialLinks);
+  const [settings, setSettings] = useState<WebsiteSettingsData>(cached?.settings ?? DEFAULT_SNAPSHOT.settings);
+  const [sections, setSections] = useState<SectionSettingItem[]>(cached?.sections ?? DEFAULT_SNAPSHOT.sections);
 
-  const [hasLiveData, setHasLiveData] = useState(false);
-  const hasLiveRef = React.useRef(false);
-  const [loading, setLoading] = useState(true);
+  const [hasLiveData, setHasLiveData] = useState(Boolean(cached?.profile));
+  const hasLiveRef = React.useRef(Boolean(cached?.profile));
+  const [loading, setLoading] = useState(!cached?.profile);
   const [error, setError] = useState<string | null>(null);
   const [themeOverride, setThemeOverride] = useState<'dark' | 'light' | null>(null);
   const [activeAnimeThemeId, setActiveAnimeThemeId] = useState<string | null>(() => {
@@ -94,7 +108,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   }, [hasLiveData]);
 
   useEffect(() => {
-    if (!authReady) return;
     if (!isFirebaseConfigured || !db) {
       setLoading(false);
       return;
@@ -325,7 +338,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, isAdmin]);
+  }, [isAdmin]);
 
   const selectedAnimeTheme = getAnimeThemeById(activeAnimeThemeId);
   const activeTheme: 'dark' | 'light' =
@@ -414,7 +427,47 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       }
       icon.href = settings.faviconUrl;
     }
+    try {
+      const vars: Record<string, string> = { mode: activeTheme };
+      const keys = ['--canvas', '--surface', '--surface-muted', '--line', '--ink', '--ink-muted', '--ink-subtle', '--accent', '--accent-contrast'];
+      keys.forEach((k) => {
+        const val = root.style.getPropertyValue(k).trim();
+        if (val) vars[k] = val;
+      });
+      window.localStorage.setItem(THEME_VARS_KEY, JSON.stringify(vars));
+    } catch {
+      // Ignore storage failures
+    }
   }, [activeTheme, selectedAnimeTheme, themeOverride, settings]);
+
+  // Persist latest live snapshot for instant zero-flash load on next visit
+  useEffect(() => {
+    if (!hasLiveData) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const snap: PortfolioSnapshot = {
+          profile,
+          hero,
+          about,
+          education,
+          experience,
+          skills,
+          expertise,
+          projects,
+          projectImages,
+          certifications,
+          resume,
+          socialLinks,
+          settings,
+          sections,
+        };
+        window.localStorage.setItem(CACHE_KEY, JSON.stringify(snap));
+      } catch {
+        // Ignore quota errors (e.g. very large inline base64 images)
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [hasLiveData, profile, hero, about, education, experience, skills, expertise, projects, projectImages, certifications, resume, socialLinks, settings, sections]);
 
   const data = useMemo<PortfolioSnapshot>(
     () => ({

@@ -122,11 +122,11 @@ export function SkillsCoverflow({ skills }: SkillsCoverflowProps) {
               if (abs > 3) return null;
 
               const isActive = offset === 0;
-              const translateX = offset * (abs === 1 ? 195 : abs === 2 ? 165 : 145);
-              const translateZ = -abs * 120;
-              const rotateY = offset === 0 ? 0 : offset > 0 ? -22 : 22;
-              const scale = isActive ? 1.04 : Math.max(0.68, 0.9 - abs * 0.1);
-              const opacity = isActive ? 1 : Math.max(0.18, 0.68 - abs * 0.22);
+              const translateX = offset * (abs === 1 ? 235 : abs === 2 ? 205 : 185);
+              const translateZ = -abs * 130;
+              const rotateY = offset === 0 ? 0 : offset > 0 ? -24 : 24;
+              const scale = isActive ? 1.04 : Math.max(0.68, 0.88 - abs * 0.1);
+              const opacity = isActive ? 1 : Math.max(0.18, 0.65 - abs * 0.22);
 
               return (
                 <button
@@ -140,8 +140,8 @@ export function SkillsCoverflow({ skills }: SkillsCoverflowProps) {
                     opacity,
                     zIndex: 20 - abs,
                     background: isActive
-                      ? 'linear-gradient(155deg, color-mix(in srgb, var(--accent) 18%, var(--surface)) 0%, color-mix(in srgb, var(--canvas) 95%, #000) 100%)'
-                      : 'color-mix(in srgb, var(--surface) 88%, var(--canvas))',
+                      ? 'linear-gradient(155deg, color-mix(in srgb, var(--accent) 20%, #091326) 0%, #050a14 100%)'
+                      : '#070d18',
                     borderColor: isActive
                       ? 'var(--accent)'
                       : 'color-mix(in srgb, var(--line) 85%, transparent)',

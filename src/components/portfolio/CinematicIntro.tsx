@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { SmartImage } from '../common/SmartImage';
+import { getCachedMediaDataUrl, resolveMediaDataUrl } from '../../lib/media';
 
 interface CinematicIntroProps {
   fullName: string;
@@ -12,7 +12,109 @@ interface CinematicIntroProps {
   onDone: () => void;
 }
 
-const PORTFOLIO_LETTERS = 'PORTFOLIO'.split('');
+const BG_LETTERS = 'PROFILE'.split('');
+
+/**
+ * Flood-fills connected near-black pixels starting ONLY from the outer image borders
+ * so a solid black studio background becomes transparent while preserving black hair/suits.
+ */
+function removeEdgeBlackBackground(src: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = Math.min(img.naturalWidth || 480, 640);
+        const h = Math.round(((img.naturalHeight || 600) / (img.naturalWidth || 480)) * w);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return resolve(src);
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        // Check corner pixels to confirm it's actually a dark solid background
+        const corners = [
+          0,
+          (w - 1) * 4,
+          (h - 1) * w * 4,
+          ((h - 1) * w + (w - 1)) * 4,
+        ];
+        const isDarkBg = corners.every((i) => data[i + 3] > 200 && data[i] < 32 && data[i + 1] < 32 && data[i + 2] < 32);
+        if (!isDarkBg) return resolve(src);
+
+        const visited = new Uint8Array(w * h);
+        const stack: number[] = [];
+
+        const isBg = (idx: number) => {
+          const p = idx * 4;
+          const r = data[p];
+          const g = data[p + 1];
+          const b = data[p + 2];
+          return r < 22 && g < 22 && b < 22;
+        };
+
+        const pushIfBg = (x: number, y: number) => {
+          if (x < 0 || x >= w || y < 0 || y >= h) return;
+          const idx = y * w + x;
+          if (visited[idx]) return;
+          if (isBg(idx)) {
+            visited[idx] = 1;
+            stack.push(idx);
+          }
+        };
+
+        for (let x = 0; x < w; x++) {
+          pushIfBg(x, 0);
+          pushIfBg(x, h - 1);
+        }
+        for (let y = 0; y < h; y++) {
+          pushIfBg(0, y);
+          pushIfBg(w - 1, y);
+        }
+
+        while (stack.length > 0) {
+          const idx = stack.pop()!;
+          const p = idx * 4;
+          data[p + 3] = 0;
+          const x = idx % w;
+          const y = (idx - x) / w;
+          pushIfBg(x + 1, y);
+          pushIfBg(x - 1, y);
+          pushIfBg(x, y + 1);
+          pushIfBg(x, y - 1);
+        }
+
+        // Soft 1px feather on border pixels touching transparency
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const p = idx * 4;
+            if (data[p + 3] === 0) continue;
+            const adj =
+              data[(idx - 1) * 4 + 3] === 0 ||
+              data[(idx + 1) * 4 + 3] === 0 ||
+              data[(idx - w) * 4 + 3] === 0 ||
+              data[(idx + w) * 4 + 3] === 0;
+            if (adj && data[p] < 45 && data[p + 1] < 45 && data[p + 2] < 45) {
+              data[p + 3] = 80;
+            }
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(src);
+      }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
 
 export function CinematicIntro({
   fullName,
@@ -24,13 +126,45 @@ export function CinematicIntro({
   onDone,
 }: CinematicIntroProps) {
   const [phase, setPhase] = useState<'letters' | 'reveal' | 'exit'>('letters');
-  const firstName = fullName.split(' ')[0] || fullName;
-  const topSkills = skills.length > 0 ? skills.slice(0, 4) : ['Python', 'SQL', 'AI & DS', 'Web Dev'];
+  const [cutoutSrc, setCutoutSrc] = useState<string>(() => {
+    if (portraitMediaId) return getCachedMediaDataUrl(portraitMediaId) || '';
+    return portraitUrl || '';
+  });
+
+  const topSkills = skills.length > 0 ? skills.slice(0, 4) : ['HTML', 'CSS', 'Python', 'SQL'];
+
+  // Resolve mediaId and remove solid black studio background seamlessly
+  useEffect(() => {
+    let active = true;
+    const process = async (raw: string) => {
+      if (!raw) return;
+      const cleaned = await removeEdgeBlackBackground(raw);
+      if (active) setCutoutSrc(cleaned);
+    };
+
+    if (portraitMediaId) {
+      const cached = getCachedMediaDataUrl(portraitMediaId);
+      if (cached) {
+        void process(cached);
+      } else {
+        resolveMediaDataUrl(portraitMediaId).then((url) => {
+          if (active && url) void process(url);
+          else if (active && portraitUrl) void process(portraitUrl);
+        });
+      }
+    } else if (portraitUrl) {
+      void process(portraitUrl);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [portraitUrl, portraitMediaId]);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setPhase('reveal'), 1550);
-    const t2 = window.setTimeout(() => setPhase('exit'), 4500);
-    const t3 = window.setTimeout(() => onDone(), 5150);
+    const t1 = window.setTimeout(() => setPhase('reveal'), 1350);
+    const t2 = window.setTimeout(() => setPhase('exit'), 5000);
+    const t3 = window.setTimeout(() => onDone(), 5600);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -52,7 +186,7 @@ export function CinematicIntro({
         background:
           'radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--accent) 28%, #07194a) 0%, #030b24 52%, #020512 100%)',
       }}
-      aria-label="Portfolio Introduction"
+      aria-label="Profile Introduction"
     >
       {/* Subtle Ambient Glows */}
       <div
@@ -64,15 +198,15 @@ export function CinematicIntro({
         style={{ background: 'linear-gradient(to top, rgba(2,5,18,0.92), transparent)' }}
       />
 
-      {/* Giant PORTFOLIO Background Sweep */}
-      <div className="pointer-events-none absolute inset-x-0 top-[10%] sm:top-[8%] flex justify-center px-4 select-none overflow-hidden">
-        <div className="flex items-center justify-center tracking-tighter font-display font-extrabold leading-none">
-          {PORTFOLIO_LETTERS.map((ch, idx) => (
+      {/* Giant PROFILE Background Sweep */}
+      <div className="pointer-events-none absolute inset-x-0 top-[7%] sm:top-[6%] flex justify-center px-4 select-none overflow-hidden">
+        <div className="flex items-center justify-center tracking-tight font-display font-extrabold leading-none">
+          {BG_LETTERS.map((ch, idx) => (
             <span
               key={idx}
               className="intro-letter inline-block"
               style={{
-                fontSize: 'clamp(3.2rem, 15.5vw, 13.5rem)',
+                fontSize: 'clamp(3.6rem, 17vw, 14.5rem)',
                 animationDelay: `${idx * 110}ms`,
               }}
             >
@@ -82,64 +216,61 @@ export function CinematicIntro({
         </div>
       </div>
 
-      {/* Center Stage: Left Greeting + Center Portrait + Right Skills */}
-      <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 flex flex-col lg:flex-row items-center justify-end lg:justify-between gap-6 pt-28 pb-6">
-        {/* Left Greeting */}
+      {/* Center Stage: Left Full Name + Center Rising Portrait + Right Skill Cards */}
+      <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-6 sm:px-10 flex flex-col lg:flex-row items-center justify-end lg:justify-between gap-4 pt-24 pb-4 overflow-hidden">
+        {/* Left Greeting & Full Name (always above, never clipped) */}
         <div
-          className={`w-full lg:w-[32%] text-center lg:text-left space-y-2 transition-all duration-700 ease-out ${
+          className={`relative z-20 w-full lg:w-[37%] text-center lg:text-left space-y-2 transition-all duration-700 ease-out ${
             phase === 'letters' ? 'opacity-0 translate-y-6' : 'opacity-100 translate-y-0'
           }`}
         >
-          <p className="font-serif-editorial italic text-xl sm:text-2xl text-white/90">
+          <p className="font-serif-editorial italic text-lg sm:text-2xl text-white/90">
             Hi, I am
           </p>
           <h2
-            className="font-display font-extrabold tracking-tight leading-none text-white intro-name-glow"
-            style={{ fontSize: 'clamp(2.2rem, 4.5vw, 3.8rem)' }}
+            className="font-display font-extrabold tracking-tight leading-[1.08] text-white intro-name-glow break-words"
+            style={{ fontSize: 'clamp(1.7rem, 3.05vw, 2.75rem)' }}
           >
-            {firstName.toUpperCase()}
+            {fullName.toUpperCase()}
           </h2>
-          <p className="text-xs sm:text-sm tracking-[0.18em] uppercase text-white/75 font-medium pt-1">
+          <p className="text-[11px] sm:text-xs tracking-[0.16em] uppercase text-white/75 font-medium pt-1 max-w-md mx-auto lg:mx-0">
             {subtitle}
           </p>
         </div>
 
-        {/* Center Portrait Cutout */}
+        {/* Center Portrait Cutout — Rises smoothly from bottom */}
         <div
-          className={`relative w-[220px] sm:w-[290px] lg:w-[360px] h-[280px] sm:h-[370px] lg:h-[460px] flex items-end justify-center shrink-0 transition-all duration-700 ease-out ${
-            phase === 'letters' ? 'opacity-0 translate-y-12 scale-95' : 'opacity-100 translate-y-0 scale-100'
+          className={`relative z-10 w-[230px] sm:w-[300px] lg:w-[340px] h-[290px] sm:h-[380px] lg:h-[470px] flex items-end justify-center shrink-0 transition-transform duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            phase === 'letters' ? 'translate-y-[115%] opacity-0' : 'translate-y-0 opacity-100'
           }`}
         >
           <div
-            className="pointer-events-none absolute inset-x-4 bottom-4 h-[75%] rounded-full opacity-35 blur-2xl"
+            className="pointer-events-none absolute inset-x-4 bottom-4 h-[78%] rounded-full opacity-40 blur-3xl"
             style={{ background: 'var(--accent)' }}
           />
-          <SmartImage
-            src={portraitUrl}
-            mediaId={portraitMediaId}
-            alt={`${fullName} portrait`}
-            width={400}
-            height={500}
-            loading="eager"
-            decoding="sync"
-            fetchPriority="high"
-            className="relative w-full h-full object-contain object-bottom drop-shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
-            fallbackTitle={fullName}
-          />
+          {cutoutSrc && (
+            <img
+              src={cutoutSrc}
+              alt={`${fullName} portrait`}
+              width={380}
+              height={480}
+              className="relative w-full h-full object-contain object-bottom drop-shadow-[0_18px_38px_rgba(0,0,0,0.65)]"
+            />
+          )}
         </div>
 
-        {/* Right Floating Badge + Mini Skill Bars */}
+        {/* Right Floating Badge + Glowing Skill Cards */}
         <div
-          className={`hidden lg:flex w-[30%] flex-col items-end gap-5 transition-all duration-700 delay-150 ease-out ${
-            phase === 'letters' ? 'opacity-0 translate-x-8' : 'opacity-100 translate-x-0'
+          className={`hidden lg:flex relative z-20 w-[29%] flex-col items-end gap-4 transition-all duration-700 delay-150 ease-out ${
+            phase === 'letters' ? 'opacity-0 translate-x-10' : 'opacity-100 translate-x-0'
           }`}
         >
           <span
             className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-white border backdrop-blur-md"
             style={{
-              backgroundColor: 'rgba(255,255,255,0.1)',
-              borderColor: 'color-mix(in srgb, var(--accent) 55%, rgba(255,255,255,0.25))',
-              boxShadow: '0 0 24px -6px color-mix(in srgb, var(--accent) 60%, transparent)',
+              backgroundColor: 'rgba(255,255,255,0.09)',
+              borderColor: 'color-mix(in srgb, var(--accent) 60%, rgba(255,255,255,0.25))',
+              boxShadow: '0 0 24px -6px color-mix(in srgb, var(--accent) 65%, transparent)',
             }}
           >
             <span
@@ -149,34 +280,35 @@ export function CinematicIntro({
             AI &amp; DS · Student
           </span>
 
-          <div className="w-full max-w-[230px] space-y-3">
+          <div className="w-full max-w-[260px] grid grid-cols-1 gap-2.5">
             {topSkills.map((sk, idx) => (
               <div
                 key={sk}
-                className="flex items-center gap-3 text-xs text-white/85"
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border backdrop-blur-md"
                 style={{
-                  transition: `opacity 500ms ease ${250 + idx * 120}ms, transform 500ms ease ${250 + idx * 120}ms`,
+                  background:
+                    'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, color-mix(in srgb, var(--accent) 14%, rgba(6,15,40,0.72)) 100%)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 42%, rgba(255,255,255,0.16))',
+                  boxShadow:
+                    '0 10px 26px -14px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.18)',
+                  transition: `opacity 520ms ease ${220 + idx * 120}ms, transform 560ms cubic-bezier(0.16, 1, 0.3, 1) ${220 + idx * 120}ms`,
                   opacity: phase === 'letters' ? 0 : 1,
-                  transform: phase === 'letters' ? 'translateX(14px)' : 'translateX(0)',
+                  transform: phase === 'letters' ? 'translateX(26px) scale(0.95)' : 'translateX(0) scale(1)',
                 }}
               >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    boxShadow: '0 0 10px var(--accent)',
-                  }}
-                />
-                <span className="font-medium truncate min-w-[78px]">{sk}</span>
-                <div className="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-1000 ease-out"
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{
-                      width: phase === 'letters' ? '0%' : `${92 - idx * 10}%`,
-                      background: 'linear-gradient(90deg, var(--accent), #ffffff)',
+                      backgroundColor: 'var(--accent)',
+                      boxShadow: '0 0 10px var(--accent)',
                     }}
                   />
+                  <span className="text-sm font-semibold text-white truncate">{sk}</span>
                 </div>
+                <span className="font-mono-tabular text-[11px] font-semibold text-white/60 shrink-0">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
               </div>
             ))}
           </div>
@@ -184,7 +316,7 @@ export function CinematicIntro({
       </div>
 
       {/* Bottom Footer Bar with Skip Button */}
-      <div className="relative z-20 max-w-6xl w-full mx-auto px-6 pb-6 flex items-center justify-between gap-4">
+      <div className="relative z-20 max-w-7xl w-full mx-auto px-6 sm:px-10 pb-6 flex items-center justify-between gap-4">
         <p className="text-[10px] sm:text-xs tracking-[0.22em] uppercase text-white/50 truncate">
           Design · Technology · Innovation{location ? ` · ${location}` : ''}
         </p>

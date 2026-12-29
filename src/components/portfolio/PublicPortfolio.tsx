@@ -174,7 +174,7 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                 className="font-display font-extrabold tracking-tighter leading-none whitespace-nowrap"
                 style={{ fontSize: 'clamp(5.5rem, 18vw, 15rem)', color: 'var(--accent)' }}
               >
-                PORTFOLIO
+                PROFILE
               </span>
             </div>
             <div className="relative max-w-6xl mx-auto px-6 pt-12 pb-16 sm:pt-20 sm:pb-20">

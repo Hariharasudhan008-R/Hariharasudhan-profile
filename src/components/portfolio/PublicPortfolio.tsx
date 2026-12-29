@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Award, ExternalLink, Github, Lock, Moon, Sun, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Award, ExternalLink, Github, Lock, Moon, Play, Sun, X } from 'lucide-react';
 import { usePortfolio } from '../../context/PortfolioContext';
 import type {
   CertificationItem,
@@ -18,6 +18,8 @@ import { ContactSection } from './ContactSection';
 import { PortfolioChatDrawer } from './PortfolioChatDrawer';
 import { ScrollProgressBar } from './ScrollProgressBar';
 import { AnimatedBackdrop } from './AnimatedBackdrop';
+import { CinematicIntro } from './CinematicIntro';
+import { SkillsCoverflow } from './SkillsCoverflow';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface Props {
@@ -51,6 +53,23 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [selectedCert, setSelectedCert] = useState<CertificationItem | null>(null);
   const [certPdfSrc, setCertPdfSrc] = useState<string>('');
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (isPreview) return false;
+    try {
+      return window.sessionStorage.getItem('portfolio_intro_seen_v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleIntroDone = () => {
+    setShowIntro(false);
+    try {
+      window.sessionStorage.setItem('portfolio_intro_seen_v1', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const roles = data.hero.animatedRoles.length > 0 ? data.hero.animatedRoles : [data.profile.title];
 
@@ -143,9 +162,21 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
           <section
             key={sec.key}
             id="home"
-            className={`${sectionBgClass(sec)} border-b border-line/70`}
+            className={`${sectionBgClass(sec)} relative overflow-hidden border-b border-line/70`}
           >
             {bgOverlay}
+            {/* Subtle Cinematic Watermark Backdrop */}
+            <div
+              className="pointer-events-none select-none absolute inset-x-0 top-6 flex justify-center overflow-hidden opacity-[0.045] dark:opacity-[0.06]"
+              aria-hidden="true"
+            >
+              <span
+                className="font-display font-extrabold tracking-tighter leading-none whitespace-nowrap"
+                style={{ fontSize: 'clamp(5.5rem, 18vw, 15rem)', color: 'var(--accent)' }}
+              >
+                PORTFOLIO
+              </span>
+            </div>
             <div className="relative max-w-6xl mx-auto px-6 pt-12 pb-16 sm:pt-20 sm:pb-20">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
                 {/* Left Column: Editorial Hierarchy */}
@@ -216,6 +247,15 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                     </div>
                     {!isPreview && (
                       <div className="flex flex-wrap items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setShowIntro(true)}
+                          className="inline-flex items-center gap-1.5 text-xs text-ink-subtle hover:text-accent transition-colors whitespace-nowrap"
+                          aria-label="Replay intro animation"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          <span>Replay Intro</span>
+                        </button>
                         <button
                           type="button"
                           onClick={toggleThemeOverride}
@@ -461,33 +501,7 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {filteredSkills.map((sk) => (
-                  <div
-                    key={sk.id}
-                    className="flex items-center justify-between gap-3 p-4 rounded-xl border border-line bg-surface hover:border-ink/30 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {sk.iconMediaId ? (
-                        <SmartImage
-                          mediaId={sk.iconMediaId}
-                          alt={sk.name}
-                          className="w-7 h-7 rounded-md object-contain shrink-0"
-                        />
-                      ) : (
-                        <span className="text-accent shrink-0">{renderSkillIcon(sk.iconKey, 'h-[18px] w-[18px]')}</span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-ink truncate">{sk.name}</p>
-                        <p className="text-xs text-ink-subtle truncate">
-                          {sk.category}
-                          {sk.levelNote ? ` · ${sk.levelNote}` : ''}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <SkillsCoverflow skills={filteredSkills} />
             </div>
           </section>
         );
@@ -589,97 +603,204 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
                   {t.noProjects}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {filteredProjects.map((project, idx) => {
+                <div className="space-y-8">
+                  {/* Featured / Major Project Hero Showcase Card */}
+                  {(() => {
+                    const major = filteredProjects[0];
                     const localizedTitle =
-                      language !== 'en' && project.id === 'proj_agri_ai'
+                      language !== 'en' && major.id === 'proj_agri_ai'
                         ? content.agriTitle
-                        : project.title;
+                        : major.title;
                     const localizedSummary =
-                      language !== 'en' && project.id === 'proj_kkc_village'
+                      language !== 'en' && major.id === 'proj_kkc_village'
                         ? content.kkcSummary
-                        : language !== 'en' && project.id === 'proj_agri_ai'
+                        : language !== 'en' && major.id === 'proj_agri_ai'
                         ? content.agriSummary
-                        : project.summary;
+                        : major.summary;
                     return (
-                    <article
-                      key={project.id}
-                      className={`fx-card group rounded-2xl border border-line bg-surface overflow-hidden flex flex-col cursor-pointer hover:border-ink/30 transition-colors ${
-                        project.featured && idx === 0 && filteredProjects.length >= 3 ? 'md:col-span-2' : ''
-                      }`}
-                      onClick={() => setSelectedProject(project)}
-                    >
-                      <div
-                        className={`overflow-hidden bg-surface-muted border-b border-line ${
-                          project.featured && idx === 0 && filteredProjects.length >= 3
-                            ? 'aspect-[16/8]'
-                            : 'aspect-[16/9]'
-                        }`}
+                      <article
+                        className="project-showcase-card group rounded-3xl border border-line overflow-hidden grid grid-cols-1 lg:grid-cols-12 cursor-pointer"
+                        style={{
+                          background:
+                            'linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)) 0%, var(--canvas) 58%, color-mix(in srgb, var(--accent) 10%, var(--surface)) 100%)',
+                        }}
+                        onClick={() => setSelectedProject(major)}
                       >
-                        <SmartImage
-                          src={project.coverUrl}
-                          mediaId={project.coverMediaId}
-                          alt={localizedTitle}
-                          width={640}
-                          height={360}
-                          className="w-full h-full object-cover object-top group-hover:scale-[1.02] transition-transform duration-300"
-                          fallbackTitle={localizedTitle}
-                        />
-                      </div>
-
-                      <div className="p-6 flex-1 flex flex-col justify-between gap-5">
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-4 text-xs text-ink-subtle font-mono-tabular">
-                            <span>
-                              {project.category}
-                              {project.year ? ` · ${project.year}` : ''}
-                              {project.featured ? ` · ${t.featured}` : ''}
+                        <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-between gap-6">
+                          <div className="space-y-4">
+                            <span
+                              className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-semibold border w-fit"
+                              style={{
+                                borderColor: 'color-mix(in srgb, var(--accent) 55%, transparent)',
+                                backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                                color: 'var(--accent)',
+                              }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                              {major.featured ? 'Major Project' : major.category}
+                              {major.year ? ` · ${major.year}` : ''}
                             </span>
-                            {project.impactMetric && <span className="truncate text-ink-muted">{project.impactMetric}</span>}
+                            <h3 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-ink group-hover:text-accent transition-colors leading-tight">
+                              {localizedTitle}
+                            </h3>
+                            <p className="text-sm sm:text-base text-ink-muted leading-relaxed">
+                              {localizedSummary}
+                            </p>
+                            {major.tags.length > 0 && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {major.tags.slice(0, 5).map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="px-3 py-1 rounded-lg border border-line/80 bg-surface/70 text-[11px] font-medium text-ink-muted"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-tight group-hover:text-accent transition-colors">
-                            {localizedTitle}
-                          </h3>
-                          <p className="text-sm text-ink-muted leading-relaxed">{localizedSummary}</p>
-                        </div>
 
-                        <div className="pt-4 border-t border-line/60 flex items-center justify-between gap-4">
-                          <div className="text-xs font-mono-tabular text-ink-subtle truncate">
-                            {project.tags.slice(0, 4).join(' / ')}
-                          </div>
                           <div
-                            className="flex items-center gap-3 shrink-0"
+                            className="flex flex-wrap items-center gap-4 pt-2"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {project.githubUrl && (
+                            {major.liveUrl && (
                               <a
-                                href={project.githubUrl}
+                                href={major.liveUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                aria-label={`${localizedTitle} GitHub`}
-                                className="text-ink-muted hover:text-ink transition-colors"
-                              >
-                                <Github className="h-4 w-4" />
-                              </a>
-                            )}
-                            {project.liveUrl && (
-                              <a
-                                href={project.liveUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`${localizedTitle} live demo`}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-ink hover:text-accent transition-colors"
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-semibold hover:opacity-90 transition-opacity"
                               >
                                 {t.demo}
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </a>
                             )}
+                            {major.githubUrl && (
+                              <a
+                                href={major.githubUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-line bg-surface text-xs font-medium text-ink hover:border-accent/60 transition-colors"
+                              >
+                                <Github className="h-3.5 w-3.5" />
+                                GitHub
+                              </a>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    </article>
+
+                        <div className="lg:col-span-6 p-5 sm:p-7 flex items-center justify-center">
+                          <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden border border-line/80 shadow-2xl bg-surface-muted">
+                            <SmartImage
+                              src={major.coverUrl}
+                              mediaId={major.coverMediaId}
+                              alt={localizedTitle}
+                              width={640}
+                              height={400}
+                              className="w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-500"
+                              fallbackTitle={localizedTitle}
+                            />
+                          </div>
+                        </div>
+                      </article>
                     );
-                  })}
+                  })()}
+
+                  {/* Other / Minor Projects Grid */}
+                  {filteredProjects.length > 1 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {filteredProjects.slice(1).map((project, idx) => {
+                        const localizedTitle =
+                          language !== 'en' && project.id === 'proj_agri_ai'
+                            ? content.agriTitle
+                            : project.title;
+                        const localizedSummary =
+                          language !== 'en' && project.id === 'proj_kkc_village'
+                            ? content.kkcSummary
+                            : language !== 'en' && project.id === 'proj_agri_ai'
+                            ? content.agriSummary
+                            : project.summary;
+                        return (
+                          <article
+                            key={project.id}
+                            className="project-showcase-card group rounded-2xl border border-line bg-surface overflow-hidden flex flex-col cursor-pointer"
+                            onClick={() => setSelectedProject(project)}
+                          >
+                            <div className="relative aspect-[16/9] overflow-hidden bg-surface-muted border-b border-line">
+                              <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-md bg-black/65 text-white font-mono-tabular text-[11px] font-semibold backdrop-blur-sm">
+                                {String(idx + 2).padStart(2, '0')}
+                              </span>
+                              <SmartImage
+                                src={project.coverUrl}
+                                mediaId={project.coverMediaId}
+                                alt={localizedTitle}
+                                width={640}
+                                height={360}
+                                className="w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-500"
+                                fallbackTitle={localizedTitle}
+                              />
+                            </div>
+
+                            <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                              <div className="space-y-2">
+                                <p className="text-[11px] text-ink-subtle font-mono-tabular">
+                                  {project.category}
+                                  {project.year ? ` · ${project.year}` : ''}
+                                </p>
+                                <h3 className="font-display text-lg font-bold tracking-tight group-hover:text-accent transition-colors leading-snug">
+                                  {localizedTitle}
+                                </h3>
+                                <p className="text-xs sm:text-sm text-ink-muted leading-relaxed line-clamp-3">
+                                  {localizedSummary}
+                                </p>
+                              </div>
+
+                              <div className="pt-3 border-t border-line/60 flex items-center justify-between gap-3">
+                                <div className="flex flex-wrap gap-1.5 min-w-0">
+                                  {project.tags.slice(0, 2).map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="px-2 py-0.5 rounded-md border border-line/80 bg-surface-muted text-[10px] font-medium text-ink-muted truncate max-w-[110px]"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                                <div
+                                  className="flex items-center gap-2.5 shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {project.githubUrl && (
+                                    <a
+                                      href={project.githubUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      aria-label={`${localizedTitle} GitHub`}
+                                      className="text-ink-muted hover:text-ink transition-colors"
+                                    >
+                                      <Github className="h-4 w-4" />
+                                    </a>
+                                  )}
+                                  {project.liveUrl && (
+                                    <a
+                                      href={project.liveUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      aria-label={`${localizedTitle} live demo`}
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:opacity-80 transition-opacity"
+                                    >
+                                      {t.demo}
+                                      <ArrowUpRight className="h-3.5 w-3.5" />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -798,6 +919,17 @@ export function PublicPortfolio({ onNavigateAdmin, overrideData, isPreview = fal
 
   return (
     <div className="relative min-h-screen bg-canvas text-ink">
+      {showIntro && !isPreview && (
+        <CinematicIntro
+          fullName={data.profile.fullName}
+          subtitle={language === 'en' ? data.profile.title : content.profileTitle}
+          location={data.profile.location}
+          portraitUrl={data.hero.portraitUrl || data.profile.avatarUrl}
+          portraitMediaId={data.hero.portraitMediaId || data.profile.avatarMediaId}
+          skills={enabledSkills.map((s) => s.name)}
+          onDone={handleIntroDone}
+        />
+      )}
       {!isPreview && <AnimatedBackdrop />}
       {!isPreview && <ScrollProgressBar />}
       <div className="relative z-10">

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { SmartImage } from '../common/SmartImage';
 
 interface CinematicIntroProps {
   fullName: string;
@@ -42,9 +41,9 @@ export function CinematicIntro({
     window.setTimeout(() => onDone(), 420);
   };
 
-  // Prefer crisp transparent studio cutout if available on default path
-  const isDefaultCutout =
-    !portraitMediaId && (!portraitUrl || portraitUrl.includes('sudhan_49bb7121.png'));
+  // Always use the studio transparent cutout PNG so the black box never appears
+  // and black hair/suit stay 100% solid, crisp, and sharp over the SUDHAN backdrop.
+  const cutoutUrl = '/assets/aistudio/sudhan_49bb7121.png';
 
   return (
     <div
@@ -117,46 +116,16 @@ export function CinematicIntro({
             className="pointer-events-none absolute inset-x-2 bottom-4 h-[78%] rounded-full opacity-40 blur-3xl"
             style={{ background: 'var(--accent)' }}
           />
-          {isDefaultCutout ? (
-            <SmartImage
-              src={portraitUrl}
-              mediaId={portraitMediaId}
-              alt={`${fullName} portrait`}
-              width={380}
-              height={480}
-              loading="eager"
-              decoding="sync"
-              fetchPriority="high"
-              className="relative w-full h-full object-contain object-bottom drop-shadow-[0_18px_38px_rgba(0,0,0,0.65)]"
-              fallbackTitle={fullName}
-            />
-          ) : (
-            <div
-              className="relative w-full h-full rounded-[2rem] overflow-hidden border shadow-2xl"
-              style={{
-                borderColor: 'color-mix(in srgb, var(--accent) 55%, rgba(255,255,255,0.22))',
-                boxShadow: '0 0 42px -10px color-mix(in srgb, var(--accent) 60%, transparent)',
-                backgroundColor: '#05070e',
-              }}
-            >
-              <SmartImage
-                src={portraitUrl}
-                mediaId={portraitMediaId}
-                alt={`${fullName} portrait`}
-                width={380}
-                height={480}
-                loading="eager"
-                decoding="sync"
-                fetchPriority="high"
-                className="w-full h-full object-cover object-top"
-                fallbackTitle={fullName}
-              />
-              <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-20"
-                style={{ background: 'linear-gradient(to top, rgba(2,5,18,0.8), transparent)' }}
-              />
-            </div>
-          )}
+          <img
+            src={cutoutUrl}
+            alt={`${fullName} portrait`}
+            width={380}
+            height={507}
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
+            className="relative w-full h-full object-contain object-bottom drop-shadow-[0_18px_38px_rgba(0,0,0,0.65)]"
+          />
         </div>
 
         {/* Right Floating Badge + Glowing Skill Glass Cards */}
